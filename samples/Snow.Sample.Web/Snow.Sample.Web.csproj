@@ -55,11 +55,11 @@
     <ProjectReference Include="..\..\src\Snow.Workflows\Snow.Workflows.csproj" />
   </ItemGroup>
 
-  <!-- Elsa 3 示例配置: 管理 API 与 EF Core SQLite 持久化由宿主自己引用 -->
+  <!-- Elsa 3 示例配置: 管理 API 与 Dapper(SQLite) 持久化由宿主自己引用 -->
   <ItemGroup>
     <PackageReference Include="Elsa.Workflows.Api" />
-    <PackageReference Include="Elsa.Persistence.EFCore" />
-    <PackageReference Include="Elsa.Persistence.EFCore.Sqlite" />
+    <PackageReference Include="Elsa.Persistence.Dapper" />
+    <PackageReference Include="FluentMigrator.Runner.SQLite" />
   </ItemGroup>
 
   <!-- Hangfire 持久化存储(示例用 SQLite 文件库): 只示例宿主需要, 框架包本身不引 -->

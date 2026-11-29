@@ -52,14 +52,18 @@
     <!-- 表达式引擎: 缓存/锁注解的 Key/Condition/Unless 求值, MIT -->
     <PackageVersion Include="DynamicExpresso.Core" Version="2.19.6" />
 
-    <!-- EF Core: 框架持久化基座(提供程序由 Snow.EntityFrameworkCore.SqlServer / .Sqlite / .MySql 引入) -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
+    <!-- EF Core: 框架持久化基座(提供程序由 Snow.EntityFrameworkCore.SqlServer / .Sqlite / .MySql 引入)
+         锁在 10.0.x 而不是 11.0.0: Elsa 3.10.3 的 EF 持久化包是针对 Microsoft.EntityFrameworkCore 10.0.9 编译的,
+         它在 ElsaDbContextBase.OnModelCreating 里调 IReadOnlyEntityType.GetQueryFilter(),
+         而 EF Core 11 已把该方法改名为 GetQueryFilterConfigurationSource, 跑在 EF 11 上会 MissingMethodException。
+         示例宿主已改用 Elsa.Persistence.Dapper, 但其它宿主仍可能用 Elsa 的 EF 存储, 故统一锁 10.0.x。 -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <!-- 测试用内存数据库: 验证 EF Core 异步查询提供者(不进任何 src 包) -->
-      <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
-    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
-    <!-- MySQL 提供程序: Oracle 官方包, 11.0.0 只有 preview 通道 -->
-    <PackageVersion Include="MySql.EntityFrameworkCore" Version="11.0.0-preview" />
+      <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- MySQL 提供程序: Oracle 官方包, 与 EF Core 10 对齐的稳定版 -->
+    <PackageVersion Include="MySql.EntityFrameworkCore" Version="10.0.12" />
 
     <!-- 后台任务适配: Hangfire 队列 + 进程内存储(开发期免装数据库) -->
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
@@ -90,8 +94,9 @@
     <PackageVersion Include="Elsa.Http" Version="3.10.3" />
     <PackageVersion Include="Elsa.Expressions.JavaScript" Version="3.10.3" />
     <PackageVersion Include="Elsa.Workflows.Api" Version="3.10.3" />
-    <PackageVersion Include="Elsa.Persistence.EFCore" Version="3.10.3" />
-    <PackageVersion Include="Elsa.Persistence.EFCore.Sqlite" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Persistence.Dapper" Version="3.10.3" />
+    <!-- FluentMigrator: Elsa Dapper 存储的迁移执行器, 版本跟随 Elsa.Persistence.Dapper 的依赖 -->
+    <PackageVersion Include="FluentMigrator.Runner.SQLite" Version="7.2.0" />
 
     <!-- API 文档: 官方 OpenAPI 生成器出文档, Scalar 出调试界面, 只被 Snow.OpenApi 引用 -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
