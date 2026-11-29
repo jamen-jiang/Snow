@@ -47,7 +47,13 @@ public abstract class SnowDbContext : DbContext, ISnowDbContext
     private bool _initialized;
 
     /// <summary>
-    /// 由框架在创建上下文后调用一次: 把需要的应用服务解析好存下来, 上下文本身不持有容器
+    /// 创建本上下文的那个作用域的服务提供者, 供仓储按调用链取可选的跟踪开关
+    /// </summary>
+    internal IServiceProvider? ServiceProvider { get; private set; }
+
+    /// <summary>
+    /// 由框架在创建上下文后调用一次: 把需要的应用服务解析好存下来
+    /// <para>另外留住服务提供者本身: 仓储要按调用链取可选的跟踪开关(与 ABP 的 <c>LazyServiceProvider</c> 同一用途)。</para>
     /// </summary>
     /// <param name="serviceProvider">当前作用域的服务提供者</param>
     internal void Initialize(IServiceProvider serviceProvider)
@@ -59,6 +65,7 @@ public abstract class SnowDbContext : DbContext, ISnowDbContext
         _unitOfWorkManager = serviceProvider.GetService<IUnitOfWorkManager>();
         _eventPublisher = serviceProvider.GetService<IUnitOfWorkEventPublisher>();
         _eventBus = serviceProvider.GetService<IEventBus>();
+        ServiceProvider = serviceProvider;
         _initialized = true;
     }
 

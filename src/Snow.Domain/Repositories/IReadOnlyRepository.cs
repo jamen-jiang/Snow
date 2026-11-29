@@ -7,7 +7,7 @@ namespace Snow.Domain.Repositories;
 /// 只读仓储契约(对齐 ABP 的 <c>IReadOnlyRepository</c>)
 /// </summary>
 /// <typeparam name="TEntity">实体类型</typeparam>
-public interface IReadOnlyRepository<TEntity>
+public interface IReadOnlyRepository<TEntity> : IRepository
     where TEntity : class, IEntity
 {
     /// <summary>

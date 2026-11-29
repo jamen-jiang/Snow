@@ -90,6 +90,20 @@ public sealed class SnowEntityFrameworkCoreModule : SnowModule
             Type repositoryImplementation = typeof(EfCoreRepository<,>).MakeGenericType(dbContextType, entityType);
 
             services.TryAddScoped(repositoryInterface, repositoryImplementation);
+
+            // 只读契约单独登记一个实例并把 IsChangeTrackingEnabled 置为 false: 查询不跟踪,
+            // 查出来的实体改了也不会被上下文隐式保存(对齐 ABP 的 AddDefaultRepository 只读两型)。
+            // 不能与 IRepository<T> 共用实例: 跟踪开关挂在实例上, 同一个对象没法既跟踪又不跟踪。
+            Type readOnlyRepositoryInterface = typeof(IReadOnlyRepository<>).MakeGenericType(entityType);
+            services.TryAddScoped(readOnlyRepositoryInterface, serviceProvider =>
+            {
+                object instance = ActivatorUtilities.CreateInstance(serviceProvider, repositoryImplementation);
+
+                // 属性 setter 是 protected, 按 ABP 的做法用反射置值
+                ObjectHelper.TrySetProperty((IRepository)instance, repository => repository.IsChangeTrackingEnabled, _ => false);
+
+                return instance;
+            });
         }
     }
 

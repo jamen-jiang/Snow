@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.Extensions.DependencyInjection;
 using Snow.Domain.Entities;
 using Snow.EntityFrameworkCore;
 using Snow.Exceptions;
@@ -17,6 +18,10 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     where TEntity : class, IEntity
 {
     private readonly IDbContextProvider<TDbContext> _dbContextProvider;
+
+    /// <inheritdoc />
+    /// <remarks>setter 是 protected: 只读仓储由登记方用反射置为 false(对齐 ABP 的 <c>BasicRepositoryBase</c>)。</remarks>
+    public bool? IsChangeTrackingEnabled { get; protected set; }
 
     /// <summary>
     /// 构造器
@@ -57,7 +62,8 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     /// <inheritdoc />
     public virtual async Task<TEntity?> FindAsync(long id, bool includeDetails = true, CancellationToken cancellationToken = default)
     {
-        return await (await GetDbSetAsync()).FindAsync([id], cancellationToken);
+        // 不走 DbSet.FindAsync: 它命中已跟踪的实例就直接返回, 只读仓储绕不过跟踪
+        return await (await GetQueryableAsync()).FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -70,19 +76,40 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     /// <inheritdoc />
     public virtual async Task<List<TEntity>> GetListAsync(bool includeDetails = false, CancellationToken cancellationToken = default)
     {
-        return await (await GetDbSetAsync()).ToListAsync(cancellationToken);
+        return await (await GetQueryableAsync()).ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public virtual async Task<long> GetCountAsync(CancellationToken cancellationToken = default)
     {
-        return await (await GetDbSetAsync()).LongCountAsync(cancellationToken);
+        return await (await GetQueryableAsync()).LongCountAsync(cancellationToken);
     }
 
     /// <inheritdoc />
     public virtual async Task<IQueryable<TEntity>> GetQueryableAsync()
     {
-        return (await GetDbSetAsync()).AsQueryable();
+        IQueryable<TEntity> queryable = (await GetDbSetAsync()).AsQueryable();
+
+        return await ShouldTrackingEntityChangeAsync() ? queryable : queryable.AsNoTracking();
+    }
+
+    /// <summary>
+    /// 查询是否跟踪实体变化(对齐 ABP 的三级判定):
+    /// <para>仓储实例级设定优先(只读仓储登记时置为 false), 其次是调用链级开关, 都没有就跟踪。</para>
+    /// </summary>
+    /// <returns>true 表示跟踪</returns>
+    protected virtual async Task<bool> ShouldTrackingEntityChangeAsync()
+    {
+        if (IsChangeTrackingEnabled.HasValue)
+        {
+            return IsChangeTrackingEnabled.Value;
+        }
+
+        IEntityChangeTrackingProvider? provider = (await GetDbContextCoreAsync()) is SnowDbContext snowDbContext
+            ? snowDbContext.ServiceProvider?.GetService<IEntityChangeTrackingProvider>()
+            : null;
+
+        return provider?.Enabled ?? true;
     }
 
     /// <inheritdoc />

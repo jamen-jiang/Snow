@@ -4,6 +4,19 @@ using Snow.Exceptions;
 namespace Snow.Domain.Repositories;
 
 /// <summary>
+/// 仓储根契约(对齐 ABP 的非泛型 <c>IRepository</c>):
+/// <para>不依赖实体类型, 登记方拿不到泛型参数时用它统一处理仓储实例。</para>
+/// </summary>
+public interface IRepository
+{
+    /// <summary>
+    /// 查询是否跟踪实体变化: null 表示按默认(跟踪), false 时查询一律不跟踪
+    /// <para>只暴露读取, 置值由登记方完成(实现类的 setter 是 protected)。</para>
+    /// </summary>
+    bool? IsChangeTrackingEnabled { get; }
+}
+
+/// <summary>
 /// 仓储契约(对齐 ABP 的 <c>IRepository</c>):
 /// <para>主键统一为 <see cref="IEntity.Id"/> 的 <see cref="long"/>, 写操作默认不自动保存, 由调用方决定提交时机。</para>
 /// </summary>
