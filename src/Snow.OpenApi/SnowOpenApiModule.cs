@@ -157,6 +157,21 @@ public sealed class SnowOpenApiModule : SnowModule
             }
         }
 
+        // 只放 DTO 的共享库(如 MXERP.Common)没有 SnowModule, 不在 AllAssemblies 里, 按程序集拿不到它的 xml。
+        // 这里再按输出目录补一遍: 有同名 dll 的 xml 都算, 匹配不到成员的条目自然用不上。
+        string baseDirectory = AppContext.BaseDirectory;
+
+        if (Directory.Exists(baseDirectory))
+        {
+            foreach (string xmlPath in Directory.EnumerateFiles(baseDirectory, "*.xml", SearchOption.TopDirectoryOnly))
+            {
+                if (File.Exists(Path.ChangeExtension(xmlPath, ".dll")) && visited.Add(xmlPath))
+                {
+                    paths.Add(xmlPath);
+                }
+            }
+        }
+
         return paths;
     }
 }

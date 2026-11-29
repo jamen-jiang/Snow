@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.OpenApi;
 
@@ -81,12 +82,13 @@ internal sealed class SnowXmlComments
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(member.Summary))
+        // 只在空缺时补: 动作上的 [EndpointSummary]/[EndpointDescription] 由框架先写, 这里不能抢
+        if (string.IsNullOrWhiteSpace(operation.Summary) && !string.IsNullOrWhiteSpace(member.Summary))
         {
             operation.Summary = member.Summary;
         }
 
-        if (!string.IsNullOrWhiteSpace(member.Remarks))
+        if (string.IsNullOrWhiteSpace(operation.Description) && !string.IsNullOrWhiteSpace(member.Remarks))
         {
             operation.Description = member.Remarks;
         }
@@ -118,7 +120,7 @@ internal sealed class SnowXmlComments
     }
 
     /// <summary>
-    /// 把属性的摘要写进对象结构
+    /// 把类型的摘要和属性的摘要写进对象结构
     /// </summary>
     /// <param name="schema">对象结构</param>
     /// <param name="type">对应的 CLR 类型</param>
@@ -127,25 +129,98 @@ internal sealed class SnowXmlComments
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(type);
 
-        if (schema.Properties is null)
+        // 类型级描述: Java 的 @Schema(description = "...") 标在类上, 对应 XML 里的 T: 成员
+        // 只认本类型, 不往基类找: 基类的说明说的是基类, 挂到派生类上会误导
+        if (schema is OpenApiSchema concreteSchema &&
+            string.IsNullOrWhiteSpace(concreteSchema.Description) &&
+            _members.TryGetValue("T:" + TypeName(type), out XmlCommentMember? typeMember) &&
+            !string.IsNullOrWhiteSpace(typeMember.Summary))
+        {
+            concreteSchema.Description = typeMember.Summary;
+        }
+
+        if (schema.Properties is null || schema.Properties.Count == 0)
         {
             return;
         }
 
-        string typeName = type.FullName ?? type.Name;
+        // 结构里的属性可能来自基类(如审计字段), 成员名要按实际声明类型去找, 所以带上整条继承链
+        string[] typeNames = TypeNames(type);
+        Dictionary<string, string> clrNames = PropertyNames(type);
 
         foreach (KeyValuePair<string, IOpenApiSchema> property in schema.Properties)
         {
-            if (!_members.TryGetValue("P:" + typeName + "." + property.Key, out XmlCommentMember? member) ||
-                string.IsNullOrWhiteSpace(member.Summary) ||
-                property.Value is not OpenApiSchema concrete ||
-                !string.IsNullOrWhiteSpace(concrete.Description))
+            // 结构里的键是 JSON 名(默认 camelCase), XML 里登记的是 C# 属性名, 先映射回来再拼成员名
+            string propertyName = clrNames.TryGetValue(property.Key, out string? clrName) ? clrName : property.Key;
+
+            XmlCommentMember? member = FindPropertyMember(typeNames, propertyName);
+
+            if (property.Value is not OpenApiSchema concrete ||
+                !string.IsNullOrWhiteSpace(concrete.Description) ||
+                string.IsNullOrWhiteSpace(member?.Summary))
             {
                 continue;
             }
 
             concrete.Description = member.Summary;
         }
+    }
+
+    /// <summary>
+    /// 取类型在 XML 里的登记名, 泛型用开放定义
+    /// </summary>
+    private static string TypeName(Type type)
+    {
+        Type target = type.IsGenericType ? type.GetGenericTypeDefinition() : type;
+
+        return target.FullName ?? target.Name;
+    }
+
+    /// <summary>
+    /// 取整条继承链的登记名, 从本类型往上
+    /// </summary>
+    private static string[] TypeNames(Type type)
+    {
+        List<string> names = [];
+
+        for (Type? current = type; current is not null && current != typeof(object); current = current.BaseType)
+        {
+            names.Add(TypeName(current));
+        }
+
+        return [.. names];
+    }
+
+    /// <summary>
+    /// 沿继承链找属性的注释, 派生类自己声明的优先
+    /// </summary>
+    private XmlCommentMember? FindPropertyMember(string[] typeNames, string propertyName)
+    {
+        foreach (string typeName in typeNames)
+        {
+            if (_members.TryGetValue("P:" + typeName + "." + propertyName, out XmlCommentMember? member))
+            {
+                return member;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 建立 JSON 名到 C# 属性名的映射
+    /// </summary>
+    private static Dictionary<string, string> PropertyNames(Type type)
+    {
+        Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            names[property.Name] = property.Name;
+            names[JsonNamingPolicy.CamelCase.ConvertName(property.Name)] = property.Name;
+        }
+
+        return names;
     }
 
     private static string MethodKey(MethodInfo method)
