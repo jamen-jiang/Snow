@@ -34,16 +34,12 @@ public class SnowStringToEnumConverter<T> : JsonConverter<T>
     }
 
     /// <inheritdoc />
-    /// <param name="typeToConvert">待转换类型</param>
     public override bool CanConvert(Type typeToConvert)
     {
         return typeToConvert.IsEnum;
     }
 
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         _readJsonSerializerOptions ??= JsonSerializerOptionsHelper.Create(options, x =>
@@ -55,9 +51,6 @@ public class SnowStringToEnumConverter<T> : JsonConverter<T>
     }
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="value">枚举值</param>
-    /// <param name="options">序列化选项</param>
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
     {
         _writeJsonSerializerOptions ??= JsonSerializerOptionsHelper.Create(options, x =>
@@ -68,18 +61,12 @@ public class SnowStringToEnumConverter<T> : JsonConverter<T>
     }
 
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override T ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         return (T)Enum.Parse(typeToConvert, reader.GetString()!);
     }
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="value">枚举值</param>
-    /// <param name="options">序列化选项</param>
     public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
     {
         writer.WritePropertyName(Enum.GetName(typeof(T), value)!);

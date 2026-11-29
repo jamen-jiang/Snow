@@ -13,7 +13,9 @@ public sealed class SnowStringLocalizer : IStringLocalizer
     private readonly IOptions<SnowLocalizationOptions> _options;
     private readonly IServiceProvider _serviceProvider;
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public SnowStringLocalizer(string resourceName, IOptions<SnowLocalizationOptions> options, IServiceProvider serviceProvider)
     {
         _resourceName = resourceName;

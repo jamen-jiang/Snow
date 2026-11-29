@@ -9,7 +9,9 @@ namespace Snow.VirtualFileSystem;
 /// </summary>
 public static class SnowVirtualFileSetListExtensions
 {
-    /// <summary>添加程序集嵌入资源</summary>
+    /// <summary>
+    /// 添加程序集嵌入资源
+    /// </summary>
     public static void AddEmbedded<T>(this VirtualFileSetList list, string? baseNamespace = null)
     {
         Check.NotNull(list, nameof(list));

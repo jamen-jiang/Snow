@@ -19,20 +19,26 @@ public class LocalizationResource
     private Dictionary<string, Dictionary<string, LocalizedString>>? _texts;
     private bool _loaded;
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public LocalizationResource()
     {
         ResourceName = string.Empty;
     }
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public LocalizationResource(string resourceName, string? defaultCultureName = null)
     {
         ResourceName = resourceName;
         DefaultCultureName = defaultCultureName;
     }
 
-    /// <summary>构造器: 资源名取自 <see cref="LocalizationResourceNameAttribute"/></summary>
+    /// <summary>
+    /// 构造器: 资源名取自 <see cref="LocalizationResourceNameAttribute"/>
+    /// </summary>
     public LocalizationResource(Type resourceType, string? defaultCultureName = null)
     {
         ArgumentNullException.ThrowIfNull(resourceType);
@@ -42,25 +48,37 @@ public class LocalizationResource
         ResourceType = resourceType;
     }
 
-    /// <summary>资源名</summary>
+    /// <summary>
+    /// 资源名
+    /// </summary>
     public string ResourceName { get; }
 
-    /// <summary>继承的父资源名</summary>
+    /// <summary>
+    /// 继承的父资源名
+    /// </summary>
     public List<string> BaseResourceNames { get; } = [];
 
-    /// <summary>默认文化</summary>
+    /// <summary>
+    /// 默认文化
+    /// </summary>
     public string? DefaultCultureName { get; set; }
 
-    /// <summary>资源类型</summary>
+    /// <summary>
+    /// 资源类型
+    /// </summary>
     public Type? ResourceType { get; }
 
-    /// <summary>追加一个 json 虚拟路径(由 <c>AddVirtualJson</c> 调用)</summary>
+    /// <summary>
+    /// 追加一个 json 虚拟路径(由 <c>AddVirtualJson</c> 调用)
+    /// </summary>
     internal void AddVirtualJson(string virtualPath)
     {
         _virtualJsonPaths.Add(virtualPath);
     }
 
-    /// <summary>加载 json 文件(每个资源只加载一次)</summary>
+    /// <summary>
+    /// 加载 json 文件(每个资源只加载一次)
+    /// </summary>
     internal void EnsureLoaded(IServiceProvider serviceProvider)
     {
         if (_loaded)
@@ -92,7 +110,9 @@ public class LocalizationResource
         }
     }
 
-    /// <summary>取指定文化下的一条文本</summary>
+    /// <summary>
+    /// 取指定文化下的一条文本
+    /// </summary>
     internal LocalizedString? GetOrNull(string cultureName, string name)
     {
         if (_texts is null || !_texts.TryGetValue(cultureName, out Dictionary<string, LocalizedString>? texts))
@@ -103,7 +123,9 @@ public class LocalizationResource
         return texts.GetValueOrDefault(name);
     }
 
-    /// <summary>把指定文化的全部文本填进字典</summary>
+    /// <summary>
+    /// 把指定文化的全部文本填进字典
+    /// </summary>
     internal void Fill(string cultureName, Dictionary<string, LocalizedString> dictionary)
     {
         if (_texts is null || !_texts.TryGetValue(cultureName, out Dictionary<string, LocalizedString>? texts))

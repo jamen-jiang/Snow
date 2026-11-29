@@ -2,7 +2,7 @@ namespace Snow.Workflows;
 
 /// <summary>
 /// 工作流启动器: 按定义标识或按工作流类型启动一次执行, 返回结果快照。
-/// 具体引擎由实现包提供(如 Snow.Workflows.Elsa), 业务代码只依赖这个接口。
+/// 由本包的 Elsa 实现提供, 业务代码只依赖这个接口。
 /// </summary>
 public interface ISnowWorkflowRunner
 {

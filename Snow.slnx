@@ -9,8 +9,6 @@
     <Project Path="src/Snow.AspNetCore.SignalR/Snow.AspNetCore.SignalR.csproj" />
     <Project Path="src/Snow.AspNetCore.Authentication/Snow.AspNetCore.Authentication.csproj" />
     <Project Path="src/Snow.Authorization/Snow.Authorization.csproj" />
-    <Project Path="src/Snow.BackgroundJobs/Snow.BackgroundJobs.csproj" />
-    <Project Path="src/Snow.BackgroundJobs.Hangfire/Snow.BackgroundJobs.Hangfire.csproj" />
     <Project Path="src/Snow.Caching/Snow.Caching.csproj" />
     <Project Path="src/Snow.Caching.StackExchangeRedis/Snow.Caching.StackExchangeRedis.csproj" />
     <Project Path="src/Snow.Castle/Snow.Castle.csproj" />
@@ -21,7 +19,6 @@
 
     <Project Path="src/Snow.Domain/Snow.Domain.csproj" />
     <Project Path="src/Snow.Emailing/Snow.Emailing.csproj" />
-    <Project Path="src/Snow.Emailing.MailKit/Snow.Emailing.MailKit.csproj" />
     <Project Path="src/Snow.EntityFrameworkCore/Snow.EntityFrameworkCore.csproj" />
     <Project Path="src/Snow.EntityFrameworkCore.MySql/Snow.EntityFrameworkCore.MySql.csproj" />
     <Project Path="src/Snow.EntityFrameworkCore.PostgreSql/Snow.EntityFrameworkCore.PostgreSql.csproj" />
@@ -30,15 +27,14 @@
     <Project Path="src/Snow.EventBus/Snow.EventBus.csproj" />
     <Project Path="src/Snow.ExceptionHandling/Snow.ExceptionHandling.csproj" />
     <Project Path="src/Snow.Ftping/Snow.Ftping.csproj" />
-    <Project Path="src/Snow.Ftping.FluentFTP/Snow.Ftping.FluentFTP.csproj" />
     <Project Path="src/Snow.Guids/Snow.Guids.csproj" />
+    <Project Path="src/Snow.Hangfire/Snow.Hangfire.csproj" />
     <Project Path="src/Snow.Http.Client/Snow.Http.Client.csproj" />
     <Project Path="src/Snow.Json/Snow.Json.csproj" />
     <Project Path="src/Snow.Json.Newtonsoft/Snow.Json.Newtonsoft.csproj" />
     <Project Path="src/Snow.Localization/Snow.Localization.csproj" />
     <Project Path="src/Snow.Messaging/Snow.Messaging.csproj" />
     <Project Path="src/Snow.ObjectMapping/Snow.ObjectMapping.csproj" />
-    <Project Path="src/Snow.ObjectMapping.Mapster/Snow.ObjectMapping.Mapster.csproj" />
     <Project Path="src/Snow.OpenApi/Snow.OpenApi.csproj" />
     <Project Path="src/Snow.Security/Snow.Security.csproj" />
     <Project Path="src/Snow.Settings/Snow.Settings.csproj" />
@@ -49,7 +45,6 @@
     <Project Path="src/Snow.Validation.FluentValidation/Snow.Validation.FluentValidation.csproj" />
     <Project Path="src/Snow.VirtualFileSystem/Snow.VirtualFileSystem.csproj" />
     <Project Path="src/Snow.Workflows/Snow.Workflows.csproj" />
-    <Project Path="src/Snow.Workflows.Elsa/Snow.Workflows.Elsa.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/Snow.AspNetCore.Tests/Snow.AspNetCore.Tests.csproj" />

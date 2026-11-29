@@ -12,7 +12,7 @@ namespace Snow.Ftping;
 /// <para>1. 所有方法都支持 <see cref="CancellationToken"/>, 网络往返不阻塞调用线程。</para>
 /// <para>2. <b>失败即抛</b> <see cref="FtpOperationException"/>(带主机、远端路径与内部异常); <c>bool</c>/<c>null</c>
 /// 只表达正常业务分支, 不承载"出错了"。</para>
-/// <para>3. 一次方法调用 = 一条独立连接, 用完即断; 需要一次连接做多件事请用实现包的 IFluentFtpClient。</para>
+/// <para>3. 一次方法调用 = 一条独立连接, 用完即断; 需要一次连接做多件事请用本包的 IFluentFtpClient。</para>
 /// </summary>
 public interface IFtpClient
 {

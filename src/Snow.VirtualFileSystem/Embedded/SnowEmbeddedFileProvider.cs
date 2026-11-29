@@ -13,13 +13,19 @@ public class SnowEmbeddedFileProvider : IFileProvider
 {
     private readonly Lazy<Dictionary<string, IFileInfo>> _files;
 
-    /// <summary>程序集</summary>
+    /// <summary>
+    /// 程序集
+    /// </summary>
     public Assembly Assembly { get; }
 
-    /// <summary>基础命名空间</summary>
+    /// <summary>
+    /// 基础命名空间
+    /// </summary>
     public string? BaseNamespace { get; }
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public SnowEmbeddedFileProvider(Assembly assembly, string? baseNamespace = null)
     {
         Assembly = Check.NotNull(assembly, nameof(assembly));

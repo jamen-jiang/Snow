@@ -12,7 +12,9 @@ public class SnowVirtualFileProvider : IVirtualFileProvider
     private readonly IFileProvider _hybridFileProvider;
     private readonly SnowVirtualFileSystemOptions _options;
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public SnowVirtualFileProvider(IOptions<SnowVirtualFileSystemOptions> options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -43,7 +45,9 @@ public class SnowVirtualFileProvider : IVirtualFileProvider
         return _hybridFileProvider.Watch(filter);
     }
 
-    /// <summary>创建合成文件提供器</summary>
+    /// <summary>
+    /// 创建合成文件提供器
+    /// </summary>
     protected virtual IFileProvider CreateHybridProvider()
     {
         var fileProviders = new List<IFileProvider>();

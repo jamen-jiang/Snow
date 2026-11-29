@@ -29,7 +29,9 @@ internal sealed class SettingEncryptionService
         _logger = logger;
     }
 
-    /// <summary>解密配置值; null 直接返回</summary>
+    /// <summary>
+    /// 解密配置值; null 直接返回
+    /// </summary>
     public string? Decrypt(SettingDefinition setting, string? cipherValue)
     {
         ArgumentNullException.ThrowIfNull(setting);

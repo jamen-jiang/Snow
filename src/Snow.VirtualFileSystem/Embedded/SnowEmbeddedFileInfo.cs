@@ -11,7 +11,9 @@ public sealed class SnowEmbeddedFileInfo : IFileInfo
     private readonly Assembly _assembly;
     private readonly string _resourceName;
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public SnowEmbeddedFileInfo(Assembly assembly, string resourceName, string name, DateTimeOffset lastModified)
     {
         _assembly = assembly;

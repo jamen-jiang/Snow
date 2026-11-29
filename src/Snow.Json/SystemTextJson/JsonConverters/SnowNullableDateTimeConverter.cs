@@ -40,9 +40,6 @@ public class SnowNullableDateTimeConverter : SnowDateTimeConverterBase<DateTime?
     }
 
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override DateTime? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (Options.InputDateTimeFormats.Any() && reader.TokenType != JsonTokenType.String)
@@ -59,9 +56,6 @@ public class SnowNullableDateTimeConverter : SnowDateTimeConverterBase<DateTime?
     }
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="value">可空日期时间</param>
-    /// <param name="options">序列化选项</param>
     public override void Write(Utf8JsonWriter writer, DateTime? value, JsonSerializerOptions options)
     {
         if (value == null)

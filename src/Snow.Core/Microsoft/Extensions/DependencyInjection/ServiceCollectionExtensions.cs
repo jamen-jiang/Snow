@@ -296,10 +296,22 @@ public static class ServiceCollectionExtensions
 
         Type anchorServiceType = anchor;
 
+        // 开放泛型实现(如 DataFilter<TFilter>)只能按实现类型登记: 工厂委托表达不了开放泛型,
+        // 用工厂转发会让容器在 BuildServiceProvider 时抛
+        // "Open generic service type '...' requires registering an open generic implementation type"
+        bool openGenericImplementation = implementationType.IsGenericTypeDefinition;
+
         foreach (Type serviceType in targetServiceTypes)
         {
             if (serviceType == anchorServiceType)
             {
+                continue;
+            }
+
+            if (openGenericImplementation)
+            {
+                services.Add(new ServiceDescriptor(serviceType, implementationType, candidate.Lifetime));
+
                 continue;
             }
 

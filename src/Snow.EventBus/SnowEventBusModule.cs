@@ -11,7 +11,6 @@ namespace Snow.EventBus;
 public sealed class SnowEventBusModule : SnowModule
 {
     /// <inheritdoc />
-    /// <param name="context">服务配置上下文</param>
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

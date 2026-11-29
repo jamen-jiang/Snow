@@ -1,30 +1,31 @@
-using System.Text.Json;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Snow.DependencyInjection;
+using Snow.Exceptions;
+using Snow.Uow;
 using BclDistributedCache = Microsoft.Extensions.Caching.Distributed.IDistributedCache;
 
 namespace Snow.Caching;
 
 /// <summary>
-/// 强类型分布式缓存实现(键为字符串): 转发给双泛型实现
+/// 强类型分布式缓存(键为字符串): 全部转发给双泛型实现
 /// </summary>
 /// <typeparam name="TCacheItem">缓存项类型</typeparam>
-[SingletonService]
 public class DistributedCache<TCacheItem> : IDistributedCache<TCacheItem>
     where TCacheItem : class
 {
-    /// <summary>
-    /// 内部实现(键类型为字符串)
-    /// </summary>
+    /// <inheritdoc />
     public IDistributedCache<TCacheItem, string> InternalCache { get; }
 
     /// <summary>
     /// 构造器
     /// </summary>
-    /// <param name="internalCache">内部实现</param>
     public DistributedCache(IDistributedCache<TCacheItem, string> internalCache)
     {
         ArgumentNullException.ThrowIfNull(internalCache);
@@ -33,51 +34,52 @@ public class DistributedCache<TCacheItem> : IDistributedCache<TCacheItem>
     }
 
     /// <inheritdoc />
-    public TCacheItem? Get(string key, bool? hideErrors = null) => InternalCache.Get(key, hideErrors);
+    public TCacheItem? Get(string key, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.Get(key, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public KeyValuePair<string, TCacheItem?>[] GetMany(IEnumerable<string> keys, bool? hideErrors = null)
-        => InternalCache.GetMany(keys, hideErrors);
+    public KeyValuePair<string, TCacheItem?>[] GetMany(IEnumerable<string> keys, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.GetMany(keys, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task<KeyValuePair<string, TCacheItem?>[]> GetManyAsync(IEnumerable<string> keys, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.GetManyAsync(keys, hideErrors, token);
+    public Task<KeyValuePair<string, TCacheItem?>[]> GetManyAsync(IEnumerable<string> keys, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.GetManyAsync(keys, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public Task<TCacheItem?> GetAsync(string key, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.GetAsync(key, hideErrors, token);
+    public Task<TCacheItem?> GetAsync(string key, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.GetAsync(key, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public TCacheItem? GetOrAdd(string key, Func<TCacheItem> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null)
-        => InternalCache.GetOrAdd(key, factory, optionsFactory, hideErrors);
+    public TCacheItem? GetOrAdd(string key, Func<TCacheItem> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.GetOrAdd(key, factory, optionsFactory, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task<TCacheItem?> GetOrAddAsync(string key, Func<Task<TCacheItem>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.GetOrAddAsync(key, factory, optionsFactory, hideErrors, token);
+    public Task<TCacheItem?> GetOrAddAsync(string key, Func<Task<TCacheItem>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.GetOrAddAsync(key, factory, optionsFactory, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public KeyValuePair<string, TCacheItem?>[] GetOrAddMany(IEnumerable<string> keys, Func<IEnumerable<string>, List<KeyValuePair<string, TCacheItem>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null)
-        => InternalCache.GetOrAddMany(keys, factory, optionsFactory, hideErrors);
+    public KeyValuePair<string, TCacheItem?>[] GetOrAddMany(IEnumerable<string> keys, Func<IEnumerable<string>, List<KeyValuePair<string, TCacheItem>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.GetOrAddMany(keys, factory, optionsFactory, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task<KeyValuePair<string, TCacheItem?>[]> GetOrAddManyAsync(IEnumerable<string> keys, Func<IEnumerable<string>, Task<List<KeyValuePair<string, TCacheItem>>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.GetOrAddManyAsync(keys, factory, optionsFactory, hideErrors, token);
+    public Task<KeyValuePair<string, TCacheItem?>[]> GetOrAddManyAsync(IEnumerable<string> keys, Func<IEnumerable<string>, Task<List<KeyValuePair<string, TCacheItem>>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.GetOrAddManyAsync(keys, factory, optionsFactory, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public void Set(string key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null)
-        => InternalCache.Set(key, value, options, hideErrors);
+    public void Set(string key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.Set(key, value, options, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task SetAsync(string key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.SetAsync(key, value, options, hideErrors, token);
+    public Task SetAsync(string key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.SetAsync(key, value, options, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public void SetMany(IEnumerable<KeyValuePair<string, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null)
-        => InternalCache.SetMany(items, options, hideErrors);
+    public void SetMany(IEnumerable<KeyValuePair<string, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, bool considerUow = false)
+        => InternalCache.SetMany(items, options, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task SetManyAsync(IEnumerable<KeyValuePair<string, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.SetManyAsync(items, options, hideErrors, token);
+    public Task SetManyAsync(IEnumerable<KeyValuePair<string, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.SetManyAsync(items, options, hideErrors, considerUow, token);
 
     /// <inheritdoc />
     public void Refresh(string key, bool? hideErrors = null) => InternalCache.Refresh(key, hideErrors);
@@ -94,141 +96,428 @@ public class DistributedCache<TCacheItem> : IDistributedCache<TCacheItem>
         => InternalCache.RefreshManyAsync(keys, hideErrors, token);
 
     /// <inheritdoc />
-    public void Remove(string key, bool? hideErrors = null) => InternalCache.Remove(key, hideErrors);
+    public void Remove(string key, bool? hideErrors = null, bool considerUow = false) => InternalCache.Remove(key, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task RemoveAsync(string key, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.RemoveAsync(key, hideErrors, token);
+    public Task RemoveAsync(string key, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.RemoveAsync(key, hideErrors, considerUow, token);
 
     /// <inheritdoc />
-    public void RemoveMany(IEnumerable<string> keys, bool? hideErrors = null) => InternalCache.RemoveMany(keys, hideErrors);
+    public void RemoveMany(IEnumerable<string> keys, bool? hideErrors = null, bool considerUow = false) => InternalCache.RemoveMany(keys, hideErrors, considerUow);
 
     /// <inheritdoc />
-    public Task RemoveManyAsync(IEnumerable<string> keys, bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.RemoveManyAsync(keys, hideErrors, token);
-
-    /// <inheritdoc />
-    public void Clear(bool? hideErrors = null) => InternalCache.Clear(hideErrors);
-
-    /// <inheritdoc />
-    public Task ClearAsync(bool? hideErrors = null, CancellationToken token = default)
-        => InternalCache.ClearAsync(hideErrors, token);
+    public Task RemoveManyAsync(IEnumerable<string> keys, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+        => InternalCache.RemoveManyAsync(keys, hideErrors, considerUow, token);
 }
+
 /// <summary>
-/// 强类型分布式缓存实现: 键规范化、序列化、防击穿互斥、异常隔离与默认条目策略
-/// <para>缓存名由 <see cref="CacheNameAttribute.GetCacheName"/> 从 <typeparamref name="TCacheItem"/> 推导。</para>
+/// 强类型分布式缓存(可指定键类型): 键规范化、序列化、防击穿互斥、异常隔离与默认条目策略
+/// <para>语义对齐 Volo.Abp.Caching 的 DistributedCache&lt;TCacheItem, TCacheKey&gt;, 去掉多租户与 Hybrid。</para>
 /// </summary>
 /// <typeparam name="TCacheItem">缓存项类型</typeparam>
 /// <typeparam name="TCacheKey">缓存键类型</typeparam>
-[SingletonService]
 public class DistributedCache<TCacheItem, TCacheKey> : IDistributedCache<TCacheItem, TCacheKey>
     where TCacheItem : class
     where TCacheKey : notnull
 {
-    private readonly DistributedCacheOptions _options;
-    private readonly BclDistributedCache _cache;
-    private readonly ILogger<DistributedCache<TCacheItem, TCacheKey>> _logger;
+    /// <summary>
+    /// 工作单元缓存桶名称
+    /// </summary>
+    public const string UowCacheName = "SnowDistributedCache";
 
     /// <summary>
-    /// 构造器
+    /// 日志
     /// </summary>
-    /// <param name="options">分布式缓存配置</param>
-    /// <param name="cache">底层字节缓存(内存或 Redis)</param>
-    /// <param name="logger">日志</param>
-    public DistributedCache(IOptions<DistributedCacheOptions> options, BclDistributedCache cache, ILogger<DistributedCache<TCacheItem, TCacheKey>>? logger = null)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(cache);
-
-        _options = options.Value;
-        _cache = cache;
-        _logger = logger ?? NullLogger<DistributedCache<TCacheItem, TCacheKey>>.Instance;
-        CacheName = CacheNameAttribute.GetCacheName(typeof(TCacheItem));
-        SyncSemaphore = new SemaphoreSlim(1, 1);
-    }
+    public ILogger<DistributedCache<TCacheItem, TCacheKey>> Logger { get; set; }
 
     /// <summary>
-    /// 逻辑缓存名(由缓存项类型推导)
+    /// 逻辑缓存名(由 <see cref="CacheNameAttribute"/> 或类型名推导)
     /// </summary>
-    protected string CacheName { get; }
+    protected string CacheName { get; set; } = default!;
+
+    /// <summary>
+    /// 底层字节缓存(内存或 Redis)
+    /// </summary>
+    protected BclDistributedCache Cache { get; }
+
+    /// <summary>
+    /// 缓存值序列化器
+    /// </summary>
+    protected IDistributedCacheSerializer Serializer { get; }
+
+    /// <summary>
+    /// 缓存键规范化器
+    /// </summary>
+    protected IDistributedCacheKeyNormalizer KeyNormalizer { get; }
+
+    /// <summary>
+    /// 工作单元管理器
+    /// </summary>
+    protected IUnitOfWorkManager UnitOfWorkManager { get; }
 
     /// <summary>
     /// GetOrAdd 的进程内互斥, 避免同一实例内的缓存击穿
     /// </summary>
     protected SemaphoreSlim SyncSemaphore { get; }
 
-    /// <inheritdoc />
-    public TCacheItem? Get(TCacheKey key, bool? hideErrors = null)
-    {
-        try
-        {
-            byte[]? bytes = _cache.Get(DataKey(key));
+    /// <summary>
+    /// 默认缓存条目选项
+    /// </summary>
+    protected DistributedCacheEntryOptions DefaultCacheOptions = default!;
 
-            return bytes is null ? null : JsonSerializer.Deserialize<TCacheItem>(bytes, DistributedCacheOptions.SerializerOptions);
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
+    private readonly DistributedCacheOptions _distributedCacheOption;
+
+    /// <summary>
+    /// 构造器
+    /// </summary>
+    public DistributedCache(
+        IOptions<DistributedCacheOptions> distributedCacheOption,
+        BclDistributedCache cache,
+        IDistributedCacheSerializer serializer,
+        IDistributedCacheKeyNormalizer keyNormalizer,
+        IUnitOfWorkManager unitOfWorkManager)
+    {
+        ArgumentNullException.ThrowIfNull(distributedCacheOption);
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(serializer);
+        ArgumentNullException.ThrowIfNull(keyNormalizer);
+        ArgumentNullException.ThrowIfNull(unitOfWorkManager);
+
+        _distributedCacheOption = distributedCacheOption.Value;
+        Cache = cache;
+        Logger = NullLogger<DistributedCache<TCacheItem, TCacheKey>>.Instance;
+        Serializer = serializer;
+        KeyNormalizer = keyNormalizer;
+        UnitOfWorkManager = unitOfWorkManager;
+
+        SyncSemaphore = new SemaphoreSlim(1, 1);
+
+        SetDefaultOptions();
+    }
+
+    /// <summary>
+    /// 键规范化
+    /// </summary>
+    protected virtual string NormalizeKey(TCacheKey key)
+    {
+        return KeyNormalizer.NormalizeKey(
+            new DistributedCacheKeyNormalizeArgs(
+                key.ToString()!,
+                CacheName,
+                false
+            )
+        );
+    }
+
+    /// <summary>
+    /// 取默认条目选项: 先问按缓存名定制的配置器, 都没命中则用全局默认
+    /// </summary>
+    protected virtual DistributedCacheEntryOptions GetDefaultCacheEntryOptions()
+    {
+        foreach (Func<string, DistributedCacheEntryOptions?> configure in _distributedCacheOption.CacheConfigurators)
         {
-            return null;
+            DistributedCacheEntryOptions? options = configure.Invoke(CacheName);
+            if (options is not null)
+            {
+                return options;
+            }
         }
+
+        return _distributedCacheOption.GlobalCacheEntryOptions;
+    }
+
+    /// <summary>
+    /// 初始化缓存名与默认条目选项
+    /// </summary>
+    protected virtual void SetDefaultOptions()
+    {
+        CacheName = CacheNameAttribute.GetCacheName(typeof(TCacheItem));
+        DefaultCacheOptions = GetDefaultCacheEntryOptions();
     }
 
     /// <inheritdoc />
-    public async Task<TCacheItem?> GetAsync(TCacheKey key, bool? hideErrors = null, CancellationToken token = default)
+    public virtual TCacheItem? Get(
+        TCacheKey key,
+        bool? hideErrors = null,
+        bool considerUow = false)
     {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            TCacheItem? value = GetUnitOfWorkCache().GetOrDefault(key)?.GetUnRemovedValueOrNull();
+            if (value is not null)
+            {
+                return value;
+            }
+        }
+
+        byte[]? cachedBytes;
+
         try
         {
-            byte[]? bytes = await _cache.GetAsync(DataKey(key), token).ConfigureAwait(false);
-
-            return bytes is null ? null : JsonSerializer.Deserialize<TCacheItem>(bytes, DistributedCacheOptions.SerializerOptions);
+            cachedBytes = Cache.Get(NormalizeKey(key));
         }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
+        catch (Exception ex)
         {
-            return null;
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return null;
+            }
+
+            throw;
         }
+
+        return ToCacheItem(cachedBytes);
     }
 
     /// <inheritdoc />
-    public KeyValuePair<TCacheKey, TCacheItem?>[] GetMany(IEnumerable<TCacheKey> keys, bool? hideErrors = null)
+    public virtual KeyValuePair<TCacheKey, TCacheItem?>[] GetMany(
+        IEnumerable<TCacheKey> keys,
+        bool? hideErrors = null,
+        bool considerUow = false)
     {
         ArgumentNullException.ThrowIfNull(keys);
 
-        return keys.Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, Get(key, hideErrors))).ToArray();
+        TCacheKey[] keyArray = keys.ToArray();
+
+        ICacheSupportsMultipleItems? cacheSupportsMultipleItems = Cache as ICacheSupportsMultipleItems;
+        if (cacheSupportsMultipleItems is null)
+        {
+            return GetManyFallback(keyArray, hideErrors, considerUow);
+        }
+
+        List<TCacheKey> notCachedKeys = [];
+        List<KeyValuePair<TCacheKey, TCacheItem?>> cachedValues = [];
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            foreach (TCacheKey key in keyArray)
+            {
+                TCacheItem? value = uowCache.GetOrDefault(key)?.GetUnRemovedValueOrNull();
+                if (value is not null)
+                {
+                    cachedValues.Add(new KeyValuePair<TCacheKey, TCacheItem?>(key, value));
+                }
+            }
+
+            notCachedKeys = keyArray.Except(cachedValues.Select(x => x.Key)).ToList();
+            if (notCachedKeys.Count == 0)
+            {
+                return cachedValues.ToArray();
+            }
+        }
+
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+        byte[]?[] cachedBytes;
+
+        TCacheKey[] readKeys = notCachedKeys.Count > 0 ? notCachedKeys.ToArray() : keyArray;
+        try
+        {
+            cachedBytes = cacheSupportsMultipleItems.GetMany(readKeys.Select(NormalizeKey));
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return ToCacheItemsWithDefaultValues(keyArray);
+            }
+
+            throw;
+        }
+
+        return cachedValues.Concat(ToCacheItems(cachedBytes, readKeys)).ToArray();
+    }
+
+    /// <summary>
+    /// 底层不支持批量时逐个读取
+    /// </summary>
+    protected virtual KeyValuePair<TCacheKey, TCacheItem?>[] GetManyFallback(
+        TCacheKey[] keys,
+        bool? hideErrors = null,
+        bool considerUow = false)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            return keys
+                .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(
+                        key,
+                        Get(key, false, considerUow)
+                    )
+                ).ToArray();
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return ToCacheItemsWithDefaultValues(keys);
+            }
+
+            throw;
+        }
     }
 
     /// <inheritdoc />
-    public async Task<KeyValuePair<TCacheKey, TCacheItem?>[]> GetManyAsync(IEnumerable<TCacheKey> keys, bool? hideErrors = null, CancellationToken token = default)
+    public virtual async Task<KeyValuePair<TCacheKey, TCacheItem?>[]> GetManyAsync(
+        IEnumerable<TCacheKey> keys,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
 
-        List<KeyValuePair<TCacheKey, TCacheItem?>> results = new();
+        TCacheKey[] keyArray = keys.ToArray();
 
-        foreach (TCacheKey key in keys)
+        ICacheSupportsMultipleItems? cacheSupportsMultipleItems = Cache as ICacheSupportsMultipleItems;
+        if (cacheSupportsMultipleItems is null)
         {
-            results.Add(new KeyValuePair<TCacheKey, TCacheItem?>(key, await GetAsync(key, hideErrors, token).ConfigureAwait(false)));
+            return await GetManyFallbackAsync(keyArray, hideErrors, considerUow, token).ConfigureAwait(false);
         }
 
-        return results.ToArray();
+        List<TCacheKey> notCachedKeys = [];
+        List<KeyValuePair<TCacheKey, TCacheItem?>> cachedValues = [];
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            foreach (TCacheKey key in keyArray)
+            {
+                TCacheItem? value = uowCache.GetOrDefault(key)?.GetUnRemovedValueOrNull();
+                if (value is not null)
+                {
+                    cachedValues.Add(new KeyValuePair<TCacheKey, TCacheItem?>(key, value));
+                }
+            }
+
+            notCachedKeys = keyArray.Except(cachedValues.Select(x => x.Key)).ToList();
+            if (notCachedKeys.Count == 0)
+            {
+                return cachedValues.ToArray();
+            }
+        }
+
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+        byte[]?[] cachedBytes;
+
+        TCacheKey[] readKeys = notCachedKeys.Count > 0 ? notCachedKeys.ToArray() : keyArray;
+
+        try
+        {
+            cachedBytes = await cacheSupportsMultipleItems.GetManyAsync(readKeys.Select(NormalizeKey), token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return ToCacheItemsWithDefaultValues(keyArray);
+            }
+
+            throw;
+        }
+
+        return cachedValues.Concat(ToCacheItems(cachedBytes, readKeys)).ToArray();
+    }
+
+    /// <summary>
+    /// 底层不支持批量时逐个读取(异步)
+    /// </summary>
+    protected virtual async Task<KeyValuePair<TCacheKey, TCacheItem?>[]> GetManyFallbackAsync(
+        TCacheKey[] keys,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            List<KeyValuePair<TCacheKey, TCacheItem?>> result = [];
+
+            foreach (TCacheKey key in keys)
+            {
+                result.Add(new KeyValuePair<TCacheKey, TCacheItem?>(
+                    key,
+                    await GetAsync(key, false, considerUow, token).ConfigureAwait(false)));
+            }
+
+            return result.ToArray();
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return ToCacheItemsWithDefaultValues(keys);
+            }
+
+            throw;
+        }
     }
 
     /// <inheritdoc />
-    public TCacheItem? GetOrAdd(TCacheKey key, Func<TCacheItem> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null)
+    public virtual async Task<TCacheItem?> GetAsync(
+        TCacheKey key,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            TCacheItem? value = GetUnitOfWorkCache().GetOrDefault(key)?.GetUnRemovedValueOrNull();
+            if (value is not null)
+            {
+                return value;
+            }
+        }
+
+        byte[]? cachedBytes;
+
+        try
+        {
+            cachedBytes = await Cache.GetAsync(NormalizeKey(key), token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return null;
+            }
+
+            throw;
+        }
+
+        return cachedBytes is null ? null : Serializer.Deserialize<TCacheItem>(cachedBytes);
+    }
+
+    /// <inheritdoc />
+    public virtual TCacheItem? GetOrAdd(
+        TCacheKey key,
+        Func<TCacheItem> factory,
+        Func<DistributedCacheEntryOptions>? optionsFactory = null,
+        bool? hideErrors = null,
+        bool considerUow = false)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        TCacheItem? value = Get(key, hideErrors);
-
+        TCacheItem? value = Get(key, hideErrors, considerUow);
         if (value is not null)
         {
             return value;
         }
 
-        // 进程内互斥: 只有一个线程去执行工厂, 其余线程等它写完后再读一次缓存
         SyncSemaphore.Wait();
 
         try
         {
-            value = Get(key, hideErrors);
-
+            value = Get(key, hideErrors, considerUow);
             if (value is not null)
             {
                 return value;
@@ -236,26 +525,41 @@ public class DistributedCache<TCacheItem, TCacheKey> : IDistributedCache<TCacheI
 
             value = factory();
 
-            if (value is not null)
+            if (ShouldConsiderUow(considerUow))
             {
-                Set(key, value, optionsFactory?.Invoke(), hideErrors);
+                Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+                if (uowCache.TryGetValue(key, out UnitOfWorkCacheItem<TCacheItem>? item))
+                {
+                    item.SetValue(value);
+                }
+                else
+                {
+                    uowCache.Add(key, new UnitOfWorkCacheItem<TCacheItem>(value));
+                }
             }
 
-            return value;
+            Set(key, value, optionsFactory?.Invoke(), hideErrors, considerUow);
         }
         finally
         {
             SyncSemaphore.Release();
         }
+
+        return value;
     }
 
     /// <inheritdoc />
-    public async Task<TCacheItem?> GetOrAddAsync(TCacheKey key, Func<Task<TCacheItem>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, CancellationToken token = default)
+    public virtual async Task<TCacheItem?> GetOrAddAsync(
+        TCacheKey key,
+        Func<Task<TCacheItem>> factory,
+        Func<DistributedCacheEntryOptions>? optionsFactory = null,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        TCacheItem? value = await GetAsync(key, hideErrors, token).ConfigureAwait(false);
-
+        TCacheItem? value = await GetAsync(key, hideErrors, considerUow, token).ConfigureAwait(false);
         if (value is not null)
         {
             return value;
@@ -265,8 +569,7 @@ public class DistributedCache<TCacheItem, TCacheKey> : IDistributedCache<TCacheI
 
         try
         {
-            value = await GetAsync(key, hideErrors, token).ConfigureAwait(false);
-
+            value = await GetAsync(key, hideErrors, considerUow, token).ConfigureAwait(false);
             if (value is not null)
             {
                 return value;
@@ -274,293 +577,827 @@ public class DistributedCache<TCacheItem, TCacheKey> : IDistributedCache<TCacheI
 
             value = await factory().ConfigureAwait(false);
 
-            if (value is not null)
+            if (ShouldConsiderUow(considerUow))
             {
-                await SetAsync(key, value, optionsFactory?.Invoke(), hideErrors, token).ConfigureAwait(false);
+                Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+                if (uowCache.TryGetValue(key, out UnitOfWorkCacheItem<TCacheItem>? item))
+                {
+                    item.SetValue(value);
+                }
+                else
+                {
+                    uowCache.Add(key, new UnitOfWorkCacheItem<TCacheItem>(value));
+                }
             }
 
-            return value;
+            await SetAsync(key, value, optionsFactory?.Invoke(), hideErrors, considerUow, token).ConfigureAwait(false);
         }
         finally
         {
             SyncSemaphore.Release();
         }
+
+        return value;
     }
 
     /// <inheritdoc />
-    public KeyValuePair<TCacheKey, TCacheItem?>[] GetOrAddMany(IEnumerable<TCacheKey> keys, Func<IEnumerable<TCacheKey>, List<KeyValuePair<TCacheKey, TCacheItem>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null)
+    public virtual KeyValuePair<TCacheKey, TCacheItem?>[] GetOrAddMany(
+        IEnumerable<TCacheKey> keys,
+        Func<IEnumerable<TCacheKey>, List<KeyValuePair<TCacheKey, TCacheItem>>> factory,
+        Func<DistributedCacheEntryOptions>? optionsFactory = null,
+        bool? hideErrors = null,
+        bool considerUow = false)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(factory);
 
-        List<TCacheKey> requested = keys.ToList();
+        TCacheKey[] keyArray = keys.ToArray();
+        KeyValuePair<TCacheKey, TCacheItem?>[] result = GetMany(keyArray, hideErrors, considerUow);
 
-        Dictionary<TCacheKey, TCacheItem?> found = new(requested.Count);
+        Dictionary<TCacheKey, TCacheItem?> resultMap = result
+            .Where(x => x.Value is not null)
+            .ToDictionary(x => x.Key, x => x.Value);
 
-        List<TCacheKey> missing = new();
-
-        foreach (TCacheKey key in requested)
+        if (resultMap.Count == keyArray.Length)
         {
-            TCacheItem? value = Get(key, hideErrors);
-
-            if (value is null)
-            {
-                missing.Add(key);
-            }
-            else
-            {
-                found[key] = value;
-            }
+            return keyArray
+                .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, resultMap[key]))
+                .ToArray();
         }
 
-        if (missing.Count > 0)
+        List<TCacheKey> missingKeys = keyArray.Where(key => !resultMap.ContainsKey(key)).ToList();
+        KeyValuePair<TCacheKey, TCacheItem>[] missingValues = factory.Invoke(missingKeys).ToArray();
+
+        SetMany(missingValues, optionsFactory?.Invoke(), hideErrors, considerUow);
+
+        foreach (KeyValuePair<TCacheKey, TCacheItem> pair in missingValues)
         {
-            List<KeyValuePair<TCacheKey, TCacheItem>> created = factory(missing);
-
-            DistributedCacheEntryOptions? options = optionsFactory?.Invoke();
-
-            foreach (KeyValuePair<TCacheKey, TCacheItem> pair in created)
-            {
-                found[pair.Key] = pair.Value;
-                Set(pair.Key, pair.Value, options, hideErrors);
-            }
+            resultMap[pair.Key] = pair.Value;
         }
 
-        return requested.Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, found.TryGetValue(key, out TCacheItem? item) ? item : null)).ToArray();
+        return keyArray
+            .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, resultMap.GetOrDefault(key)))
+            .ToArray();
     }
 
     /// <inheritdoc />
-    public async Task<KeyValuePair<TCacheKey, TCacheItem?>[]> GetOrAddManyAsync(IEnumerable<TCacheKey> keys, Func<IEnumerable<TCacheKey>, Task<List<KeyValuePair<TCacheKey, TCacheItem>>>> factory, Func<DistributedCacheEntryOptions>? optionsFactory = null, bool? hideErrors = null, CancellationToken token = default)
+    public virtual async Task<KeyValuePair<TCacheKey, TCacheItem?>[]> GetOrAddManyAsync(
+        IEnumerable<TCacheKey> keys,
+        Func<IEnumerable<TCacheKey>, Task<List<KeyValuePair<TCacheKey, TCacheItem>>>> factory,
+        Func<DistributedCacheEntryOptions>? optionsFactory = null,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(factory);
 
-        List<TCacheKey> requested = keys.ToList();
+        TCacheKey[] keyArray = keys.ToArray();
+        KeyValuePair<TCacheKey, TCacheItem?>[] result = await GetManyAsync(keyArray, hideErrors, considerUow, token).ConfigureAwait(false);
 
-        Dictionary<TCacheKey, TCacheItem?> found = new(requested.Count);
+        Dictionary<TCacheKey, TCacheItem?> resultMap = result
+            .Where(x => x.Value is not null)
+            .ToDictionary(x => x.Key, x => x.Value);
 
-        List<TCacheKey> missing = new();
-
-        foreach (TCacheKey key in requested)
+        if (resultMap.Count == keyArray.Length)
         {
-            TCacheItem? value = await GetAsync(key, hideErrors, token).ConfigureAwait(false);
+            return keyArray
+                .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, resultMap[key]))
+                .ToArray();
+        }
 
-            if (value is null)
+        List<TCacheKey> missingKeys = keyArray.Where(key => !resultMap.ContainsKey(key)).ToList();
+        KeyValuePair<TCacheKey, TCacheItem>[] missingValues = (await factory.Invoke(missingKeys).ConfigureAwait(false)).ToArray();
+
+        await SetManyAsync(missingValues, optionsFactory?.Invoke(), hideErrors, considerUow, token).ConfigureAwait(false);
+
+        foreach (KeyValuePair<TCacheKey, TCacheItem> pair in missingValues)
+        {
+            resultMap[pair.Key] = pair.Value;
+        }
+
+        return keyArray
+            .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, resultMap.GetOrDefault(key)))
+            .ToArray();
+    }
+
+    /// <inheritdoc />
+    public virtual void Set(
+        TCacheKey key,
+        TCacheItem value,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false)
+    {
+        void SetRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+            try
             {
-                missing.Add(key);
+                Cache.Set(
+                    NormalizeKey(key),
+                    Serializer.Serialize(value),
+                    options ?? DefaultCacheOptions
+                );
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    HandleException(ex);
+                    return;
+                }
+
+                throw;
+            }
+        }
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            if (uowCache.TryGetValue(key, out _))
+            {
+                uowCache[key].SetValue(value);
             }
             else
             {
-                found[key] = value;
+                uowCache.Add(key, new UnitOfWorkCacheItem<TCacheItem>(value));
             }
-        }
 
-        if (missing.Count > 0)
-        {
-            List<KeyValuePair<TCacheKey, TCacheItem>> created = await factory(missing).ConfigureAwait(false);
-
-            DistributedCacheEntryOptions? options = optionsFactory?.Invoke();
-
-            foreach (KeyValuePair<TCacheKey, TCacheItem> pair in created)
+            UnitOfWorkManager.Current?.OnCompleted(() =>
             {
-                found[pair.Key] = pair.Value;
-                await SetAsync(pair.Key, pair.Value, options, hideErrors, token).ConfigureAwait(false);
+                SetRealCache();
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            SetRealCache();
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual async Task SetAsync(
+        TCacheKey key,
+        TCacheItem value,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
+    {
+        async Task SetRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+            try
+            {
+                await Cache.SetAsync(
+                    NormalizeKey(key),
+                    Serializer.Serialize(value),
+                    options ?? DefaultCacheOptions,
+                    token
+                ).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    await HandleExceptionAsync(ex).ConfigureAwait(false);
+                    return;
+                }
+
+                throw;
             }
         }
 
-        return requested.Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, found.TryGetValue(key, out TCacheItem? item) ? item : null)).ToArray();
-    }
-
-    /// <inheritdoc />
-    public void Set(TCacheKey key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-
-        try
+        if (ShouldConsiderUow(considerUow))
         {
-            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(value, DistributedCacheOptions.SerializerOptions);
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            if (uowCache.TryGetValue(key, out _))
+            {
+                uowCache[key].SetValue(value);
+            }
+            else
+            {
+                uowCache.Add(key, new UnitOfWorkCacheItem<TCacheItem>(value));
+            }
 
-            _cache.Set(DataKey(key), payload, options ?? GetDefaultCacheEntryOptions());
+            UnitOfWorkManager.Current?.OnCompleted(SetRealCache);
         }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
+        else
         {
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task SetAsync(TCacheKey key, TCacheItem value, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, CancellationToken token = default)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-
-        try
-        {
-            byte[] payload = JsonSerializer.SerializeToUtf8Bytes(value, DistributedCacheOptions.SerializerOptions);
-
-            await _cache.SetAsync(DataKey(key), payload, options ?? GetDefaultCacheEntryOptions(), token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
+            await SetRealCache().ConfigureAwait(false);
         }
     }
 
     /// <inheritdoc />
-    public void SetMany(IEnumerable<KeyValuePair<TCacheKey, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null)
+    public virtual void SetMany(
+        IEnumerable<KeyValuePair<TCacheKey, TCacheItem>> items,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false)
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        foreach (KeyValuePair<TCacheKey, TCacheItem> pair in items)
+        KeyValuePair<TCacheKey, TCacheItem>[] itemsArray = items.ToArray();
+
+        ICacheSupportsMultipleItems? cacheSupportsMultipleItems = Cache as ICacheSupportsMultipleItems;
+        if (cacheSupportsMultipleItems is null)
         {
-            Set(pair.Key, pair.Value, options, hideErrors);
+            SetManyFallback(itemsArray, options, hideErrors, considerUow);
+
+            return;
+        }
+
+        void SetRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+            try
+            {
+                cacheSupportsMultipleItems.SetMany(
+                    ToRawCacheItems(itemsArray),
+                    options ?? DefaultCacheOptions
+                );
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    HandleException(ex);
+                    return;
+                }
+
+                throw;
+            }
+        }
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+
+            foreach (KeyValuePair<TCacheKey, TCacheItem> pair in itemsArray)
+            {
+                if (uowCache.TryGetValue(pair.Key, out _))
+                {
+                    uowCache[pair.Key].SetValue(pair.Value);
+                }
+                else
+                {
+                    uowCache.Add(pair.Key, new UnitOfWorkCacheItem<TCacheItem>(pair.Value));
+                }
+            }
+
+            UnitOfWorkManager.Current?.OnCompleted(() =>
+            {
+                SetRealCache();
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            SetRealCache();
+        }
+    }
+
+    /// <summary>
+    /// 底层不支持批量时逐个写入
+    /// </summary>
+    protected virtual void SetManyFallback(
+        KeyValuePair<TCacheKey, TCacheItem>[] items,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            foreach (KeyValuePair<TCacheKey, TCacheItem> item in items)
+            {
+                Set(item.Key, item.Value, options, false, considerUow);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return;
+            }
+
+            throw;
         }
     }
 
     /// <inheritdoc />
-    public async Task SetManyAsync(IEnumerable<KeyValuePair<TCacheKey, TCacheItem>> items, DistributedCacheEntryOptions? options = null, bool? hideErrors = null, CancellationToken token = default)
+    public virtual async Task SetManyAsync(
+        IEnumerable<KeyValuePair<TCacheKey, TCacheItem>> items,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        foreach (KeyValuePair<TCacheKey, TCacheItem> pair in items)
-        {
-            await SetAsync(pair.Key, pair.Value, options, hideErrors, token).ConfigureAwait(false);
-        }
-    }
+        KeyValuePair<TCacheKey, TCacheItem>[] itemsArray = items.ToArray();
 
-    /// <inheritdoc />
-    public void Refresh(TCacheKey key, bool? hideErrors = null)
-    {
-        try
+        ICacheSupportsMultipleItems? cacheSupportsMultipleItems = Cache as ICacheSupportsMultipleItems;
+        if (cacheSupportsMultipleItems is null)
         {
-            _cache.Refresh(DataKey(key));
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
-        }
-    }
+            await SetManyFallbackAsync(itemsArray, options, hideErrors, considerUow, token).ConfigureAwait(false);
 
-    /// <inheritdoc />
-    public async Task RefreshAsync(TCacheKey key, bool? hideErrors = null, CancellationToken token = default)
-    {
-        try
-        {
-            await _cache.RefreshAsync(DataKey(key), token).ConfigureAwait(false);
+            return;
         }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
-        }
-    }
 
-    /// <inheritdoc />
-    public void RefreshMany(IEnumerable<TCacheKey> keys, bool? hideErrors = null)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
+        async Task SetRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
 
-        foreach (TCacheKey key in keys)
-        {
-            Refresh(key, hideErrors);
-        }
-    }
+            try
+            {
+                await cacheSupportsMultipleItems.SetManyAsync(
+                    ToRawCacheItems(itemsArray),
+                    options ?? DefaultCacheOptions,
+                    token
+                ).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    await HandleExceptionAsync(ex).ConfigureAwait(false);
+                    return;
+                }
 
-    /// <inheritdoc />
-    public async Task RefreshManyAsync(IEnumerable<TCacheKey> keys, bool? hideErrors = null, CancellationToken token = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
+                throw;
+            }
+        }
 
-        foreach (TCacheKey key in keys)
+        if (ShouldConsiderUow(considerUow))
         {
-            await RefreshAsync(key, hideErrors, token).ConfigureAwait(false);
-        }
-    }
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
 
-    /// <inheritdoc />
-    public void Remove(TCacheKey key, bool? hideErrors = null)
-    {
-        try
-        {
-            _cache.Remove(DataKey(key));
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
-        }
-    }
+            foreach (KeyValuePair<TCacheKey, TCacheItem> pair in itemsArray)
+            {
+                if (uowCache.TryGetValue(pair.Key, out _))
+                {
+                    uowCache[pair.Key].SetValue(pair.Value);
+                }
+                else
+                {
+                    uowCache.Add(pair.Key, new UnitOfWorkCacheItem<TCacheItem>(pair.Value));
+                }
+            }
 
-    /// <inheritdoc />
-    public async Task RemoveAsync(TCacheKey key, bool? hideErrors = null, CancellationToken token = default)
-    {
-        try
-        {
-            await _cache.RemoveAsync(DataKey(key), token).ConfigureAwait(false);
+            UnitOfWorkManager.Current?.OnCompleted(SetRealCache);
         }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
+        else
         {
-        }
-    }
-
-    /// <inheritdoc />
-    public void RemoveMany(IEnumerable<TCacheKey> keys, bool? hideErrors = null)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-
-        foreach (TCacheKey key in keys)
-        {
-            Remove(key, hideErrors);
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task RemoveManyAsync(IEnumerable<TCacheKey> keys, bool? hideErrors = null, CancellationToken token = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-
-        foreach (TCacheKey key in keys)
-        {
-            await RemoveAsync(key, hideErrors, token).ConfigureAwait(false);
-        }
-    }
-
-    /// <inheritdoc />
-    public void Clear(bool? hideErrors = null)
-    {
-        try
-        {
-            DistributedCacheKey.BumpVersion(_cache, CacheName);
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task ClearAsync(bool? hideErrors = null, CancellationToken token = default)
-    {
-        try
-        {
-            await DistributedCacheKey.BumpVersionAsync(_cache, CacheName, token).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (HandleException(exception, hideErrors))
-        {
+            await SetRealCache().ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// 键规范化: 缓存名 + 全局键前缀 + 代际 + 业务键
+    /// 底层不支持批量时逐个写入(异步)
     /// </summary>
-    /// <param name="key">业务键</param>
-    /// <returns>底层存储键</returns>
-    protected virtual string NormalizeKey(TCacheKey key) => DataKey(key);
+    protected virtual async Task SetManyFallbackAsync(
+        KeyValuePair<TCacheKey, TCacheItem>[] items,
+        DistributedCacheEntryOptions? options = null,
+        bool? hideErrors = null,
+        bool considerUow = false,
+        CancellationToken token = default)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            foreach (KeyValuePair<TCacheKey, TCacheItem> item in items)
+            {
+                await SetAsync(item.Key, item.Value, options, false, considerUow, token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void Refresh(TCacheKey key, bool? hideErrors = null)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            Cache.Refresh(NormalizeKey(key));
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual async Task RefreshAsync(TCacheKey key, bool? hideErrors = null, CancellationToken token = default)
+    {
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            await Cache.RefreshAsync(NormalizeKey(key), token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void RefreshMany(IEnumerable<TCacheKey> keys, bool? hideErrors = null)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            if (Cache is ICacheSupportsMultipleItems cacheSupportsMultipleItems)
+            {
+                cacheSupportsMultipleItems.RefreshMany(keys.Select(NormalizeKey));
+            }
+            else
+            {
+                foreach (TCacheKey key in keys)
+                {
+                    Cache.Refresh(NormalizeKey(key));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                HandleException(ex);
+                return;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual async Task RefreshManyAsync(IEnumerable<TCacheKey> keys, bool? hideErrors = null, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+        try
+        {
+            if (Cache is ICacheSupportsMultipleItems cacheSupportsMultipleItems)
+            {
+                await cacheSupportsMultipleItems.RefreshManyAsync(keys.Select(NormalizeKey), token).ConfigureAwait(false);
+            }
+            else
+            {
+                foreach (TCacheKey key in keys)
+                {
+                    await Cache.RefreshAsync(NormalizeKey(key), token).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (hideErrors == true)
+            {
+                await HandleExceptionAsync(ex).ConfigureAwait(false);
+                return;
+            }
+
+            throw;
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void Remove(TCacheKey key, bool? hideErrors = null, bool considerUow = false)
+    {
+        void RemoveRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+            try
+            {
+                Cache.Remove(NormalizeKey(key));
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    HandleException(ex);
+                    return;
+                }
+
+                throw;
+            }
+        }
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            if (uowCache.TryGetValue(key, out _))
+            {
+                uowCache[key].RemoveValue();
+            }
+
+            UnitOfWorkManager.Current?.OnCompleted(() =>
+            {
+                RemoveRealCache();
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            RemoveRealCache();
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual async Task RemoveAsync(TCacheKey key, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+    {
+        async Task RemoveRealCache()
+        {
+            hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+            try
+            {
+                await Cache.RemoveAsync(NormalizeKey(key), token).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                if (hideErrors == true)
+                {
+                    await HandleExceptionAsync(ex).ConfigureAwait(false);
+                    return;
+                }
+
+                throw;
+            }
+        }
+
+        if (ShouldConsiderUow(considerUow))
+        {
+            Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+            if (uowCache.TryGetValue(key, out _))
+            {
+                uowCache[key].RemoveValue();
+            }
+
+            UnitOfWorkManager.Current?.OnCompleted(RemoveRealCache);
+        }
+        else
+        {
+            await RemoveRealCache().ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void RemoveMany(IEnumerable<TCacheKey> keys, bool? hideErrors = null, bool considerUow = false)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        TCacheKey[] keyArray = keys.ToArray();
+
+        if (Cache is ICacheSupportsMultipleItems cacheSupportsMultipleItems)
+        {
+            void RemoveRealCache()
+            {
+                hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+                try
+                {
+                    cacheSupportsMultipleItems.RemoveMany(keyArray.Select(NormalizeKey));
+                }
+                catch (Exception ex)
+                {
+                    if (hideErrors == true)
+                    {
+                        HandleException(ex);
+                        return;
+                    }
+
+                    throw;
+                }
+            }
+
+            if (ShouldConsiderUow(considerUow))
+            {
+                Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+
+                foreach (TCacheKey key in keyArray)
+                {
+                    if (uowCache.TryGetValue(key, out _))
+                    {
+                        uowCache[key].RemoveValue();
+                    }
+                }
+
+                UnitOfWorkManager.Current?.OnCompleted(() =>
+                {
+                    RemoveRealCache();
+                    return Task.CompletedTask;
+                });
+            }
+            else
+            {
+                RemoveRealCache();
+            }
+        }
+        else
+        {
+            foreach (TCacheKey key in keyArray)
+            {
+                Remove(key, hideErrors, considerUow);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual async Task RemoveManyAsync(IEnumerable<TCacheKey> keys, bool? hideErrors = null, bool considerUow = false, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        TCacheKey[] keyArray = keys.ToArray();
+
+        if (Cache is ICacheSupportsMultipleItems cacheSupportsMultipleItems)
+        {
+            async Task RemoveRealCache()
+            {
+                hideErrors = hideErrors ?? _distributedCacheOption.HideErrors;
+
+                try
+                {
+                    await cacheSupportsMultipleItems.RemoveManyAsync(keyArray.Select(NormalizeKey), token).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    if (hideErrors == true)
+                    {
+                        await HandleExceptionAsync(ex).ConfigureAwait(false);
+                        return;
+                    }
+
+                    throw;
+                }
+            }
+
+            if (ShouldConsiderUow(considerUow))
+            {
+                Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> uowCache = GetUnitOfWorkCache();
+
+                foreach (TCacheKey key in keyArray)
+                {
+                    if (uowCache.TryGetValue(key, out _))
+                    {
+                        uowCache[key].RemoveValue();
+                    }
+                }
+
+                UnitOfWorkManager.Current?.OnCompleted(RemoveRealCache);
+            }
+            else
+            {
+                await RemoveRealCache().ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            foreach (TCacheKey key in keyArray)
+            {
+                await RemoveAsync(key, hideErrors, considerUow, token).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>
-    /// 条目选项: 先问按缓存名定制的配置器, 都没命中则用全局默认
+    /// 异常处置: 缓存故障不应影响主流程
     /// </summary>
-    /// <returns>条目选项</returns>
-    protected virtual DistributedCacheEntryOptions GetDefaultCacheEntryOptions() => DistributedCacheKey.GetDefaultCacheEntryOptions(_options, CacheName);
-
-    private string DataKey(TCacheKey key) => DistributedCacheKey.DataKey(CacheName, _options.KeyPrefix, DistributedCacheKey.ReadVersion(_cache, CacheName), key.ToString() ?? string.Empty);
+    protected virtual void HandleException(Exception ex)
+    {
+        Logger.LogException(ex, LogLevel.Warning);
+    }
 
     /// <summary>
-    /// 异常处置: 缓存故障不应影响主流程, 返回 true 表示已吞掉
+    /// 异常处置(异步)
     /// </summary>
-    /// <param name="exception">异常</param>
-    /// <param name="hideErrors">是否吞掉; 为 null 时取全局配置</param>
-    /// <returns>是否吞掉该异常</returns>
-    private bool HandleException(Exception exception, bool? hideErrors) => DistributedCacheKey.HandleException(exception, hideErrors, _options, _logger, CacheName);
+    protected virtual Task HandleExceptionAsync(Exception ex)
+    {
+        Logger.LogException(ex, LogLevel.Warning);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 原始字节转缓存项
+    /// </summary>
+    protected virtual KeyValuePair<TCacheKey, TCacheItem?>[] ToCacheItems(byte[]?[] itemBytes, TCacheKey[] itemKeys)
+    {
+        if (itemBytes.Length != itemKeys.Length)
+        {
+            throw new SnowException("缓存字节数组数量必须与键数量一致");
+        }
+
+        List<KeyValuePair<TCacheKey, TCacheItem?>> result = [];
+
+        for (int i = 0; i < itemKeys.Length; i++)
+        {
+            result.Add(new KeyValuePair<TCacheKey, TCacheItem?>(itemKeys[i], ToCacheItem(itemBytes[i])));
+        }
+
+        return result.ToArray();
+    }
+
+    /// <summary>
+    /// 原始字节转缓存项
+    /// </summary>
+    protected virtual TCacheItem? ToCacheItem(byte[]? bytes)
+    {
+        return bytes is null ? null : Serializer.Deserialize<TCacheItem>(bytes);
+    }
+
+    /// <summary>
+    /// 缓存项转底层原始键值
+    /// </summary>
+    protected virtual KeyValuePair<string, byte[]>[] ToRawCacheItems(KeyValuePair<TCacheKey, TCacheItem>[] items)
+    {
+        return items
+            .Select(i => new KeyValuePair<string, byte[]>(
+                    NormalizeKey(i.Key),
+                    Serializer.Serialize(i.Value)
+                )
+            ).ToArray();
+    }
+
+    private static KeyValuePair<TCacheKey, TCacheItem?>[] ToCacheItemsWithDefaultValues(TCacheKey[] keys)
+    {
+        return keys
+            .Select(key => new KeyValuePair<TCacheKey, TCacheItem?>(key, default))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// 是否使用工作单元缓存
+    /// </summary>
+    protected virtual bool ShouldConsiderUow(bool considerUow)
+    {
+        return considerUow && UnitOfWorkManager.Current is not null;
+    }
+
+    /// <summary>
+    /// 当前缓存名在工作单元里的桶键
+    /// </summary>
+    protected virtual string GetUnitOfWorkCacheKey()
+    {
+        return UowCacheName + CacheName;
+    }
+
+    /// <summary>
+    /// 取当前工作单元的缓存字典
+    /// </summary>
+    protected virtual Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> GetUnitOfWorkCache()
+    {
+        IUnitOfWork uow = UnitOfWorkManager.Current ?? throw new SnowException("There is no active UOW.");
+
+        DistributedCacheUnitOfWorkCache store = uow.GetOrAddApi(() => new DistributedCacheUnitOfWorkCache());
+        string cacheKey = GetUnitOfWorkCacheKey();
+
+        if (store.Caches.TryGetValue(cacheKey, out object? cache))
+        {
+            return (Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>>)cache;
+        }
+
+        Dictionary<TCacheKey, UnitOfWorkCacheItem<TCacheItem>> unitOfWorkCache = [];
+        store.Caches[cacheKey] = unitOfWorkCache;
+
+        return unitOfWorkCache;
+    }
 }

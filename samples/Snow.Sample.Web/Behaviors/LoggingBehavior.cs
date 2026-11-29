@@ -15,7 +15,9 @@ public sealed class LoggingBehavior<TRequest, TResponse> : IPipelineBehavior<TRe
 {
     private readonly ILogger<LoggingBehavior<TRequest, TResponse>> _logger;
 
-    /// <summary>构造。</summary>
+    /// <summary>
+    /// 构造。
+    /// </summary>
     /// <param name="logger">日志</param>
     public LoggingBehavior(ILogger<LoggingBehavior<TRequest, TResponse>> logger)
     {

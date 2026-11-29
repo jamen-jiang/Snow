@@ -95,7 +95,7 @@ public interface ISnowModule
 - 三个阶段由宿主显式触发(对齐 ABP): Web 宿主在 `builder.Build()` 之后调一次 `await app.InitializeApplicationAsync()`, 它填好四个 Web 对象访问器、把关停挂到 `ApplicationStopping`、再按"预初始化 → 第一段 → 收尾段"跑完, 启动模块就在其中的第一段里写管道; 非 Web 宿主(控制台 / Worker)调 `await serviceProvider.InitializeAsync()` 一次把三段跑完(也可以 `PreInitializeModulesAsync()` / `InitializeModulesAsync()` / `PostInitializeModulesAsync()` 分开跑), 退出前 `serviceProvider.Shutdown()`。框架不注册 `IStartupFilter`, `builder.Build()` 里不会偷偷初始化。
 - 中间件由宿主在启动模块的第一段里手写(`context.GetApplicationBuilder()` 拿构建器, 按行序 `app.UseXxx()`), 能力包只提供 `UseXxx()` 扩展方法; 不需要 `Order`、不登记、不实现接口 —— 位置就是代码行序(见下文「中间件管道」)。
 - 关停阶段的服务解析走独立作用域, 所以关停里可以正常注入 Scoped 服务; 重复调用幂等。
-- 需要「在 `AddApplication` 之前」生效的选项(`AddSnowOpenApi` 等), 直接在 `builder.Services` 上调用, 不要塞进模块的 `ConfigureServices` —— 那时被依赖模块可能已经跑过, 动作就晚了。
+- 需要「在 `AddApplication` 之前」生效的选项, 直接在 `builder.Services` 上调用, 不要塞进模块的 `ConfigureServices` —— 那时被依赖模块可能已经跑过, 动作就晚了。
 
 ## Web 宿主: 模块只做接线
 
@@ -352,13 +352,13 @@ public override void OnApplicationInitialization(ApplicationInitializationContex
 - 与 ABP 对照: 机制完全相同 —— ABP 的 `AbpAspNetCoreModule` 不挂任何中间件, 整条管道写在宿主启动模块里(模板十几行); 这里也一样, 宿主写、框架不代劳。区别只是 Snow 把 `UseSnowCorrelationId()` 与 `UseSnowEndpoints()` 这类常用动作包成了扩展方法, 宿主少写两行。
 - 与 Spring 对照: Spring 是 `Filter` 集合 + `@Order` 数字做全局排序, 库能自我装配, 代价是每个 filter 都要维护一个**全局**数字、还要知道别人的类名才能 `addFilterBefore`; 这里就是宿主自己的一串 `app.UseXxx()`, 顺序直接是行序, 没有数字。
 
-## 后台任务: 两个端口, 各管一件事
+## 后台任务: 两个端口, Hangfire 实现
 
 - `IBackgroundJobManager` —— **入队**。四个 lambda 重载: `EnqueueAsync(() => ...)`、`EnqueueAsync(() => ...Async())`、`EnqueueAsync<TService>(s => s.Do())`、`EnqueueAsync<TService>(s => s.DoAsync())`。
 - `IBackgroundJobScheduler` —— **调度**。周期注册 / 删除 / 立刻跑一次, 同样传表达式, 不写"类名 + 方法名"字符串。
 
-队列用内置存储加 worker 就能跑; 周期调度需要装 `Snow.BackgroundJobs.Hangfire`。
-没有实现时注入 `IBackgroundJobScheduler` 会在 DI 阶段直接报错, 而不是静默什么都不做。
+`Snow.Hangfire` 包含这两个接口和 Hangfire 实现: `HangfireBackgroundJobManager` / `HangfireBackgroundJobScheduler`。
+两个实现随包提供, 注册后即可注入; 不包含 worker、内存存储或默认轮询逻辑。
 
 ### 1. 入队: 写方法调用, 不写作业类
 
@@ -379,46 +379,13 @@ public sealed class OrderService(IBackgroundJobManager jobs)
 }
 ```
 
-入队时表达式被解析成"服务类型 + 方法 + 参数": 参数在这一刻求值并序列化进存储, 执行时按方法签名重载匹配、
-反序列化、从容器取服务实例再调用。因此:
+表达式直接交给 Hangfire 解析, 参数在入队这一刻求值并由 Hangfire 序列化。约定按 Hangfire 的规则:
 
-- 方法必须 public, 返回 `void` / `Task` / `ValueTask`; `async void` 直接拒绝。
-- 参数里可以带 `CancellationToken`, 由执行方注入, 不入库。
+- 方法必须 public, 返回 `void` / `Task`; `async void` 不接受。
 - 扩展方法不支持 —— 包一层普通方法再入队。
 - 表达式 body 必须是方法调用, 传 `() => Task.CompletedTask` 这类会立刻抛 `ArgumentException`。
 
-执行语义只有三条:
-
-- **成功** —— 删记录。
-- **任务内部抛异常** —— 包装成 `BackgroundJobExecutionException`, 按 `RetryDelay * WaitFactor^(n-1)` 指数退避回写 `NextTryTime`, 达到 `MaxRetryCount` 丢弃。
-- **任务解析不出来**(服务类型找不到、方法签名对不上、参数反序列化失败) —— 这类错误重试多少次都一样, 直接丢弃, 不浪费重试配额。
-
-停机打断的 `OperationCanceledException` 不算失败, 记录保持原样等下次启动。
-
-选项不读配置节(与 ABP 的 `AbpBackgroundJobOptions` 一样, 由宿主用代码给出), 执行开关与轮询参数都在同一个类里:
-
-```csharp
-Configure<BackgroundJobOptions>(options =>
-{
-    options.PollInterval = TimeSpan.FromSeconds(10);
-    options.MaxRetryCount = 3;
-});
-```
-
-装了 Hangfire 时那个模块会先把 `Enabled` 置 false; 宿主要调其它参数时别顺手把 `Enabled` 又写回 true, 否则内置 worker 会和 Hangfire 一起消费队列。
-
-| 属性 | 默认 | 作用 |
-| --- | --- | --- |
-| `Enabled` | true | 是否启动内置 worker(装 Hangfire 时由那个模块自动置 false) |
-| `PollInterval` | 5s | 轮询间隔 |
-| `MaxJobFetchCount` | 100 | 单轮最多取多少条任务 |
-| `RetryDelay` | 60s | 首次失败后等多久, 之后每次乘 `WaitFactor` |
-| `WaitFactor` | 2.0 | 退避倍数 |
-| `MaxRetryCount` | 5 | 最多尝试几次(含第一次) |
-| `UseDistributedLock` / `DistributedLockName` | true / SnowBackgroundJobWorker | 多实例部署时避免重复消费 |
-| `LockUnavailableDelay` | 60s | 没抢到锁时的退避时长, 免得空转 |
-
-时间统一从 `IClock` 取(`Snow.Timing`), 换实现即可在测试里把时间拧到任意时刻。
+持久化、重试与执行都由 Hangfire 负责, 本包不再维护轮询 worker 与相关 Options。
 
 ### 2. 调度: 传表达式, 不传字符串
 
@@ -435,36 +402,48 @@ public sealed class ReconService(IBackgroundJobScheduler scheduler)
 }
 ```
 
-表达式由调度框架直接消费, 中间没有"名字 → 类型 → 方法"的运行时查找, 所以不存在"类名写错"这类错误:
+表达式由 Hangfire 直接消费, 中间没有"名字 → 类型 → 方法"的运行时查找, 所以不存在"类名写错"这类错误:
 编译期就定死了调的是哪个方法。目标类要能被 DI 解析(Hangfire 用 `AspNetCoreJobActivator`)。
 
-### 换成 Hangfire
+### Hangfire 集成
 
 ```csharp
 [DependsOn(typeof(SnowHangfireModule))]
 public sealed class MyModule : SnowModule;
 
 // 仪表盘中间件由宿主在管道里挂(见「中间件管道」), 需放在 UseAuthorization() 之后:
-//   app.UseSnowHangfireDashboard();                                                            // 用选项里的 DashboardOptions(空则 Hangfire 默认)
+//   app.UseSnowHangfireDashboard();                                                            // 默认 /hangfire
+//   app.UseSnowHangfireDashboard("/jobs");                                                     // 自定义路径
 //   app.UseSnowHangfireDashboard(o => o.Authorization = new MyDashboardAuthorizationFilter());  // 就地追加授权过滤器
 
-// 持久化存储: 框架不绑定任何存储库, 在启动模块的 ConfigureServices 里用 Hangfire 自己的 AddHangfire 追加。
-// 模块已经给过兼容级别/序列化器/序列化设置, 这里后加的存储排在后面, 持久化存储就盖掉默认值:
+// Hangfire 的兼容级别、序列化器与持久化存储全由宿主登记:
+// 模块自己的 AddHangfire 只统一执行这里登记的动作; 服务端也由模块启动, 参数同样走 PreConfigure。
 public override void ConfigureServices(ServiceConfigurationContext context)
 {
-    context.Services.AddHangfire(configuration => configuration
+    context.Services.PreConfigure<IGlobalConfiguration>(configuration => configuration
+        .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+        .UseSimpleAssemblyNameTypeSerializer()
+        .UseRecommendedSerializerSettings()
         .UseSqlServerStorage(context.Configuration.GetConnectionString("Hangfire")));
+
+    // 服务端参数: 队列、心跳、WorkerCount。
+    context.Services.PreConfigure<BackgroundJobServerOptions>(options =>
+    {
+        options.Queues = new[] { "command-jobs", EnqueuedState.DefaultQueue };
+        options.HeartbeatInterval = TimeSpan.FromMilliseconds(10000);
+        options.WorkerCount = 100;
+    });
 }
 ```
 
-模块做的事: 给 Hangfire 套上兼容级别与序列化器这些样板, 关掉内置 worker(免得它空轮询), 按选项接上服务端, 并提供 `UseSnowHangfireDashboard()` 供宿主在管道里挂; 存储不归模块管, 宿主自己 `AddHangfire` 指定; 两个端口本身的替换不写代码 —— `HangfireBackgroundJobManager` / `HangfireBackgroundJobScheduler` 上标了 `ReplaceServices = true`, 约定注册会把默认实现顶掉(与 MailKit / FTP / Excel 那批同一套路)。
-选项不读配置节(与 ABP 的 `AbpHangfireOptions` 一样由宿主给), 也不复刻 Hangfire 的字段: `EnableServer`(默认 true, 只入队不执行的实例设 false) / `ServerOptions`(Hangfire 的 `BackgroundJobServerOptions`, 线程数、轮询间隔、队列、服务名都在里面) / `DashboardOptions`(Hangfire 的 `DashboardOptions`, 标题与授权过滤器在里面) / `DashboardPath`(默认 `/hangfire`) / `TimeZoneId`。两项 `*Options` 留空就用 Hangfire 自己的默认值; 模块只在 `ServerOptions.Activator` 为空时补上容器里的激活器。存储完全由宿主决定(`AddHangfire(...UseXxxStorage)`), 模块不提供任何内置存储开关, 也不退回进程内存储 —— 没配存储时解析 `JobStorage` 会直接报 Hangfire 自己的错误。要改参数就在 `PreConfigureServices` 里 `Configure<SnowHangfireOptions>(options => ...)`。
+模块做的事: 统一执行宿主登记的 Hangfire 配置, 启动服务端并执行 `PreConfigure<BackgroundJobServerOptions>` 登记的服务端参数, 并提供 `UseSnowHangfireDashboard()` 供宿主在管道里挂; 存储不归模块管, 宿主用 `PreConfigure<IGlobalConfiguration>` 登记; 纯入队、不执行后台作业的进程不要引用本模块; 两个端口本身的替换不写代码 —— `HangfireBackgroundJobManager` / `HangfireBackgroundJobScheduler` 上标了 `ReplaceServices = true`, 约定注册会把接口解析到它们(与 MailKit / FTP / Excel 那批同一套路)。
+仪表盘路径与 `DashboardOptions` 直接通过 `UseSnowHangfireDashboard(path, configure)` 的参数给; 周期任务时区通过 `ScheduleRecurring(..., timeZone)` 参数给, 不设就按 UTC。Hangfire 配置完全由宿主决定(`PreConfigure<IGlobalConfiguration>(...)`), 模块不提供任何内置存储开关, 也不退回进程内存储 —— 没配存储时解析 `JobStorage` 会直接报 Hangfire 自己的错误。
 仪表盘默认的授权过滤器是 Hangfire 的 `LocalRequestsOnlyAuthorizationFilter`, 只认本机回环地址; 部署在反向代理之后时它看到的是代理地址, 面板等于对外开放, 这种情况务必自己配 `DashboardOptions.Authorization`。
 
 Hangfire 侧入队直接把 lambda 交给 `Job.FromExpression`, 仪表盘里显示的是真实的服务与方法
 (`IMailService.SendAsync`), 不是一个统一的转发器。参数在入队时求值并由 Hangfire 序列化。
 
-两种后端共用同一份契约与同一条调用约定, 所以同一段入队代码在进程内 worker 与 Hangfire 上行为一致。
+入队与调度都走同一份接口契约, 宿主只依赖 `IBackgroundJobManager` / `IBackgroundJobScheduler`。
 
 ## 认证: 一个模块, 一项必填
 
@@ -489,7 +468,7 @@ Hangfire 侧入队直接把 lambda 交给 `Job.FromExpression`, 仪表盘里显�
 模块不读配置节(与 ABP 的 `AddAbpJwtBearer` 一样由宿主决定来源), 启动模块里显式绑一节配置或直接赋值:
 
 ```csharp
-// 启动模块的 ConfigureServices
+// 启动模块的 PreConfigureServices
 Configure<SnowAuthenticationOptions>(context.Configuration.GetSection("Authentication"));
 ```
 

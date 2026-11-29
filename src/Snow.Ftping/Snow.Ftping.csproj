@@ -6,8 +6,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Description>FTP 客户端契约: 接口、文件模型与配置项(不含实现, 实现见 Snow.Ftping.FluentFTP)</Description>
+    <Description>FTP 客户端: 接口、文件模型、配置项与 FluentFTP 实现(连接/上传/下载/删除/建目录/目录列表)</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentFTP" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- 模块基类(SnowModule / ServiceConfigurationContext)与生命周期标记都在 Snow.Core -->

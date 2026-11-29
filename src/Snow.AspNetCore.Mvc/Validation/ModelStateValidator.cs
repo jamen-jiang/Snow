@@ -15,7 +15,6 @@ namespace Snow.AspNetCore.Mvc.Validation;
 public class ModelStateValidator : IModelStateValidator
 {
     /// <inheritdoc />
-    /// <param name="modelState">模型状态</param>
     public virtual void Validate(ModelStateDictionary modelState)
     {
         List<ValidationResult> errors = [];
@@ -28,8 +27,6 @@ public class ModelStateValidator : IModelStateValidator
     }
 
     /// <inheritdoc />
-    /// <param name="errors">错误集合</param>
-    /// <param name="modelState">模型状态</param>
     public virtual void AddErrors(ICollection<ValidationResult> errors, ModelStateDictionary modelState)
     {
         ArgumentNullException.ThrowIfNull(errors);

@@ -10,9 +10,6 @@ namespace Snow.Json.SystemTextJson.JsonConverters;
 public class SnowNullableStringToGuidConverter : JsonConverter<Guid?>
 {
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override Guid? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
@@ -37,9 +34,6 @@ public class SnowNullableStringToGuidConverter : JsonConverter<Guid?>
     }
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="value">可空 Guid 值</param>
-    /// <param name="options">序列化选项</param>
     public override void Write(Utf8JsonWriter writer, Guid? value, JsonSerializerOptions options)
     {
         if (value == null)

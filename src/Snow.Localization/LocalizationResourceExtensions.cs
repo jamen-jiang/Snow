@@ -22,7 +22,9 @@ public static class LocalizationResourceExtensions
         return localizationResource;
     }
 
-    /// <summary>追加父资源类型(对应 ABP 的 <c>AddBaseTypes</c>)</summary>
+    /// <summary>
+    /// 追加父资源类型(对应 ABP 的 <c>AddBaseTypes</c>)
+    /// </summary>
     public static TLocalizationResource AddBaseTypes<TLocalizationResource>(
         this TLocalizationResource localizationResource,
         params Type[] types)
@@ -39,7 +41,9 @@ public static class LocalizationResourceExtensions
         return localizationResource;
     }
 
-    /// <summary>追加父资源名(对应 ABP 的 <c>AddBaseResources</c>)</summary>
+    /// <summary>
+    /// 追加父资源名(对应 ABP 的 <c>AddBaseResources</c>)
+    /// </summary>
     public static TLocalizationResource AddBaseResources<TLocalizationResource>(
         this TLocalizationResource localizationResource,
         params string[] baseResourceNames)

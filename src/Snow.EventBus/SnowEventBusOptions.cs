@@ -10,13 +10,19 @@ namespace Snow.EventBus;
 /// </summary>
 public sealed class SnowEventBusOptions
 {
-    /// <summary>要扫描的程序集; 为空则不注册任何处理器(处理器必须显式登记程序集)。</summary>
+    /// <summary>
+    /// 要扫描的程序集; 为空则不注册任何处理器(处理器必须显式登记程序集)。
+    /// </summary>
     public HashSet<Assembly> Assemblies { get; } = new();
 
-    /// <summary>处理器生命周期, 默认瞬态。</summary>
+    /// <summary>
+    /// 处理器生命周期, 默认瞬态。
+    /// </summary>
     public ServiceLifetime HandlerLifetime { get; set; } = ServiceLifetime.Transient;
 
-    /// <summary>追加一个待扫描程序集。</summary>
+    /// <summary>
+    /// 追加一个待扫描程序集。
+    /// </summary>
     /// <param name="assembly">程序集</param>
     /// <returns>本配置, 便于链式调用</returns>
     public SnowEventBusOptions RegisterServicesFromAssembly(Assembly assembly)
@@ -26,7 +32,9 @@ public sealed class SnowEventBusOptions
         return this;
     }
 
-    /// <summary>追加多个待扫描程序集。</summary>
+    /// <summary>
+    /// 追加多个待扫描程序集。
+    /// </summary>
     /// <param name="assemblies">程序集</param>
     /// <returns>本配置, 便于链式调用</returns>
     public SnowEventBusOptions RegisterServicesFromAssemblies(params Assembly[] assemblies)
@@ -40,7 +48,9 @@ public sealed class SnowEventBusOptions
         return this;
     }
 
-    /// <summary>追加 <typeparamref name="T"/> 所在程序集。</summary>
+    /// <summary>
+    /// 追加 <typeparamref name="T"/> 所在程序集。
+    /// </summary>
     /// <typeparam name="T">用于定位程序集的类型</typeparam>
     /// <returns>本配置, 便于链式调用</returns>
     public SnowEventBusOptions RegisterServicesFromAssemblyContaining<T>()

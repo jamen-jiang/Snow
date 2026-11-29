@@ -1,4 +1,8 @@
 using Elsa.Extensions;
+using Elsa.Features.Services;
+using Elsa.Persistence.EFCore.Extensions;
+using Elsa.Persistence.EFCore.Modules.Management;
+using Elsa.Persistence.EFCore.Modules.Runtime;
 using Hangfire;
 using Hangfire.Storage.SQLite;
 using Snow.Castle;
@@ -9,27 +13,31 @@ using Snow.AspNetCore.Serilog;
 using Snow.AspNetCore.SignalR;
 using Snow.AspNetCore.Authentication;
 using Snow.Authorization;
-using Snow.BackgroundJobs;
-using Snow.BackgroundJobs.Hangfire;
+using Snow.Hangfire;
 using Snow.Caching.StackExchangeRedis;
 using Snow.Validation;
 using Snow.Data;
 using Medallion.Threading;
 using Medallion.Threading.Redis;
+using Microsoft.Extensions.DependencyInjection;
+using Serilog;
+using Serilog.Sinks.MSSqlServer;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Snow.DistributedLocking;
 using StackExchange.Redis;
-using Snow.Emailing.MailKit;
+using Snow.Emailing;
 using Snow.EntityFrameworkCore;
 using Snow.EventBus;
-using Snow.Ftping.FluentFTP;
+using Snow.Exceptions;
+using Snow.Ftping;
 using Snow.Http.Client;
 using Snow.Json;
 using Snow.Json.Newtonsoft;
 using Snow.Localization;
 using Snow.Messaging;
 using Snow.Modularity;
-using Snow.ObjectMapping.Mapster;
+using Snow.ObjectMapping;
 using Snow.OpenApi;
 using Snow.Sample.Web.Behaviors;
 using Snow.Sample.Web.Workflows;
@@ -38,7 +46,7 @@ using Snow.Timing;
 using Snow.Tracing;
 using Snow.Uow;
 using Snow.Validation.FluentValidation;
-using Snow.Workflows.Elsa;
+using Snow.Workflows;
 
 namespace Snow.Sample.Web;
 
@@ -55,36 +63,34 @@ namespace Snow.Sample.Web;
     typeof(SnowSignalRModule),
     typeof(SnowAuthenticationModule),
     typeof(SnowAuthorizationModule),
-    typeof(BackgroundJobsModule),
     typeof(SnowHangfireModule),
     typeof(SnowCachingStackExchangeRedisModule),
     typeof(SnowDataModule),
-    typeof(SnowEmailingMailKitModule),
+    typeof(SnowEmailingModule),
     typeof(SnowEntityFrameworkCoreModule),
     typeof(SnowEntityFrameworkCoreMySqlModule),
     typeof(SnowEntityFrameworkCorePostgreSqlModule),
     typeof(SnowEntityFrameworkCoreSqlServerModule),
     typeof(SnowEntityFrameworkCoreSqliteModule),
     typeof(SnowEventBusModule),
-    typeof(SnowFtpingFluentFTPModule),
+    typeof(SnowFtpingModule),
     typeof(SnowHttpClientModule),
     typeof(SnowJsonModule),
     typeof(SnowJsonNewtonsoftModule),
     typeof(SnowLocalizationModule),
     typeof(SnowMessagingModule),
-    typeof(SnowObjectMappingMapsterModule),
+    typeof(SnowObjectMappingModule),
     typeof(SnowOpenApiModule),
     typeof(SnowSecurityModule),
     typeof(SnowTimingModule),
     typeof(SnowTracingModule),
     typeof(SnowUowModule),
     typeof(SnowValidationFluentValidationModule),
-    typeof(SnowElsaModule)
+    typeof(SnowWorkflowsModule)
 )]
 public sealed class SampleModule : SnowModule
 {
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
     public override void PreConfigureServices(ServiceConfigurationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -98,7 +104,9 @@ public sealed class SampleModule : SnowModule
         Configure<SnowJsonOptions>(context.Configuration.GetSection("Json"));
         Configure<SnowOpenApiOptions>(context.Configuration.GetSection("OpenApi"));
         Configure<SnowValidationOptions>(context.Configuration.GetSection("Validation"));
-        Configure<SnowCachingRedisOptions>(context.Configuration.GetSection("Redis"));
+        Configure<RedisCacheOptions>(context.Configuration.GetSection("Redis"));
+        // 认证选项同样由宿主给: 绑 Authentication 节。
+        Configure<SnowAuthenticationOptions>(context.Configuration.GetSection("Authentication"));
         // 事件总线同样按显式程序集扫描处理器: 不配就没有任何订阅者。
         Configure<SnowEventBusOptions>(options =>
             options.RegisterServicesFromAssemblyContaining<SampleModule>());
@@ -114,65 +122,111 @@ public sealed class SampleModule : SnowModule
             // 需要指定生命周期时: options.AddOpenBehavior(typeof(LoggingBehavior<,>), ServiceLifetime.Scoped);
             // 只对某一个封闭类型生效时: options.Behaviors.Add(new SnowMessagingBehavior(typeof(LoggingBehavior<GetUserQuery, string>), ServiceLifetime.Transient));
         });
-        // ==== Elsa 选项示例: SnowElsaOptions 的每一项都在这里用代码点一遍 ====
-        // 模块不读配置节, 选项全由宿主给。这里用 SnowModule.Configure<TOptions>(Action<TOptions>) 直接写代码。
-        string contentRootPath = context.Services.GetHostingEnvironment().ContentRootPath;
-        Configure<SnowElsaOptions>(options =>
+        // ==== Elsa: 全部配置由宿主通过 PreConfigure<IModule> 给, 模块只保留最小内置特性 ====
+        // 存储/HTTP/API/身份/工作流类型都在这里显式配置。
+        string sqliteConnectionString = context.Configuration.GetConnectionString("SQLite")
+            ?? throw new InvalidOperationException("缺少配置 ConnectionStrings:SQLite: Elsa 需要持久化存储的位置(文件路径或连接串)。");
+
+        context.Services.AddWorkflow<HelloWorldWorkflow>();
+
+        context.Services.PreConfigure<IModule>(elsa =>
         {
-            // ① 持久化: 非空即落库(SQLite 文件), 留空则纯内存、重启即丢。
-            //    相对路径要按内容根展开 —— 否则 Elsa 只在进程工作目录下建库, 换个启动方式就换了一个库。
-            options.ConnectionString = ResolveSqlitePath("Data Source=DataBase/snow.db", contentRootPath);
-
-            // ② 工作流 HTTP 端点: 关掉时管理 API 仍在, 宿主也不用挂 app.UseSnowWorkflows()
-            options.EnableHttp = true;
-            options.HttpBasePath = "/workflows";
-
-            // ③ 管理 API(/elsa/api): 工作流定义的增删改查与手动触发
-            options.EnableApi = true;
-
-            // ④ 代码方式定义的工作流: 逐个加进来, 模块会用 services.AddWorkflow(type) 注册;
-            //    面板与管理 API 里按定义名启动。这里放示例宿主里的 HelloWorldWorkflow。
-            options.WorkflowTypes.Add(typeof(HelloWorldWorkflow));
-
-            // ⑤ 最后一道口子: 直接拿 Elsa 的 IModule 追加特性 —— 模块内置的表达式/缓存/持久化/HTTP/管理 API
-            //    之后执行, 所以能改这些内置项; Elsa 的特性配置是追加式回调, 再调一次即"内置之后补一刀"。
-            options.ConfigureElsa = elsa =>
+            // 持久化: 定义与实例落 SQLite。
+            elsa.UseWorkflowManagement(management =>
             {
-                // 身份(Identity): 一样是代码写法 —— UseIdentity 的回调里给各选项赋值。
-                elsa.UseIdentity(identity =>
+                management.UseEntityFrameworkCore(ef =>
                 {
-                    // 管理员账号: 内置 AdminUserProvider 的代码版, 用户名/密码/角色都在这儿写。
-                    // 想少写两行可换成 UseDevelopmentAdminUserProvider(), 它等价于 admin/password, 只适合开发环境。
-                    identity.UseAdminUserProvider(admin =>
-                    {
-                        admin.UserId = "admin";
-                        admin.UserName = "admin";
-                        admin.Password = "ChangeMe!123";
-                        admin.Roles = ["admin"];
-                    });
-
-                    // 令牌: 签名密钥不配就用 Elsa 的默认值, 这里用代码改有效期。
-                    identity.TokenOptions = token =>
-                    {
-                        token.AccessTokenLifetime = TimeSpan.FromHours(8);
-                        token.RefreshTokenLifetime = TimeSpan.FromDays(7);
-                    };
-
-                    // 其它身份来源也是同一写法, 按需替换(默认走内存存储):
-                    //   identity.UseConfigurationBasedUserProvider(users =>
-                    //       users.Users.Add(new User { Name = "alice", Roles = ["admin"] }));
-                    //   identity.UseConfigurationBasedRoleProvider(roles =>
-                    //       roles.Roles.Add(new Role { Name = "editor", Permissions = ["read", "write"] }));
-                    //   identity.UseConfigurationBasedApplicationProvider(apps =>
-                    //       apps.Applications.Add(new Application { ClientId = "sample-app", Name = "示例应用" }));
-                    //   identity.UseStoreBasedUserProvider() / UseStoreBasedRoleProvider() / UseStoreBasedApplicationProvider()
+                    ef.UseSqlite(sqliteConnectionString);
+                    ef.RunMigrations = true;
                 });
+            });
+
+            elsa.UseWorkflowRuntime(runtime =>
+            {
+                runtime.UseEntityFrameworkCore(ef =>
+                {
+                    ef.UseSqlite(sqliteConnectionString);
+                    ef.RunMigrations = true;
+                });
+            });
+
+            // 工作流 HTTP 端点。
+            elsa.UseHttp(http =>
+            {
+                http.UseCache(_ => { });
+                http.ConfigureHttpOptions = httpOptions => httpOptions.BasePath = "/workflows";
+            });
+
+            // 管理 API(/elsa/api): 工作流定义的增删改查与手动触发。
+            elsa.UseWorkflowsApi();
+
+            // 身份(Identity): 管理员账号与令牌有效期。
+            elsa.UseIdentity(identity =>
+            {
+                identity.UseAdminUserProvider(admin =>
+                {
+                    admin.UserId = "admin";
+                    admin.UserName = "admin";
+                    admin.Password = "ChangeMe!123";
+                    admin.Roles = ["admin"];
+                });
+
+                identity.TokenOptions = token =>
+                {
+                    token.AccessTokenLifetime = TimeSpan.FromHours(8);
+                    token.RefreshTokenLifetime = TimeSpan.FromDays(7);
+                };
+            });
+        });
+
+        // Hangfire 的配置全由宿主给: 框架不绑定任何存储库(与 ABP 一样), 用 PreConfigure 登记兼容级别、序列化器与存储。
+        // 换库换包与 UseXxxStorage 即可: Hangfire.SqlServer / Hangfire.PostgreSql / Hangfire.MySql。
+        // 注意: SQLite 提供程序把这个参数当"数据库文件名"; 换成关系库时填真实连接串。
+        context.Services.PreConfigure<IGlobalConfiguration>(configuration =>
+            configuration
+                .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+                .UseSimpleAssemblyNameTypeSerializer()
+                .UseRecommendedSerializerSettings()
+                .UseSQLiteStorage(sqliteConnectionString)
+                .UseFilter(new AutomaticRetryAttribute
+                {
+                    Attempts = 3,
+                    ExceptOn = [typeof(BusinessException)],
+                    //OnAttemptsExceeded = AttemptsExceededAction.Fail,
+                })
+                .UseFilter(new TraceJobFilter()));
+
+        // Hangfire 服务端参数: 队列、心跳、WorkerCount, 由 SnowHangfireModule 的 AddHangfireServer 统一执行。
+        context.Services.PreConfigure<BackgroundJobServerOptions>(options =>
+        {
+            options.HeartbeatInterval = TimeSpan.FromMilliseconds(10000);
+            options.WorkerCount = 100;
+        });
+
+        // Serilog 的输出目标、级别、Enrich 等全部由宿主给, SnowAspNetCoreSerilogModule 统一执行。
+        context.Services.PreConfigure<LoggerConfiguration>(loggerConfiguration =>
+        {
+            // MSSQL 表名与列结构由宿主决定; 示例沿用 SystemLog 表, 表需预先存在。
+            var columnOptions = new ColumnOptions();
+            var sinkOptions = new MSSqlServerSinkOptions
+            {
+                TableName = "SystemLog",
+                AutoCreateSqlTable = false,
             };
+
+            loggerConfiguration
+                .MinimumLevel.Error()
+                .Enrich.FromLogContext()
+                .WriteTo.Console()
+                .WriteTo.MSSqlServer(
+                    connectionString: context.Configuration.GetConnectionString("Default")
+                        ?? throw new InvalidOperationException("缺少配置 ConnectionStrings:Log。"),
+                    sinkOptions: sinkOptions,
+                    columnOptions: columnOptions);
         });
     }
 
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -180,63 +234,9 @@ public sealed class SampleModule : SnowModule
         // 分布式锁: 与 ABP 一样, 框架包不带任何远程后端 —— 宿主自己引用 DistributedLock.Redis 并注册锁提供者。
         context.Services.TryAddSingleton<IDistributedLockProvider>(provider =>
             new RedisDistributedSynchronizationProvider(provider.GetRequiredService<IConnectionMultiplexer>().GetDatabase()));
-
-        // 认证选项不读配置节由模块自己决定, 这里按示例宿主的习惯显式绑一节
-        Configure<SnowAuthenticationOptions>(context.Configuration.GetSection("Authentication"));
-
-        // Hangfire 的存储由宿主选: 框架不绑定任何存储库(与 ABP 一样), 用 Hangfire 自己的 AddHangfire 追加。
-        // 模块已经给过兼容级别与序列化器这些设置, 这里后加的存储排在后面, 持久化存储就盖掉默认值。
-        // 换库换包与 UseXxxStorage 即可: Hangfire.SqlServer / Hangfire.PostgreSql / Hangfire.MySql。
-        // 注意: SQLite 提供程序把这个参数当"数据库文件名"; 换成关系库时填真实连接串。
-        // 路径相对宿主的内容根, 配成 DataBase/xxx.db 就落在本项目目录下的 DataBase/ 里。
-        string hangfireConnectionString = context.Configuration.GetConnectionString("Hangfire")
-            ?? throw new InvalidOperationException("缺少配置 ConnectionStrings:Hangfire: Hangfire 需要持久化存储的位置(文件路径或连接串)。");
-        string contentRootPath = context.Services.GetHostingEnvironment().ContentRootPath;
-        context.Services.AddHangfire(configuration =>
-            configuration.UseSQLiteStorage(ResolveSqlitePath(hangfireConnectionString, contentRootPath)));
-    }
-
-    // SQLite 存储把参数当文件名, 而 "Data Source=" 形态是给关系库用的: 两种都认, 相对路径按内容根展开,
-    // 并把目录建出来 —— 否则 SQLite 只在进程工作目录下找文件, 换个启动方式就换了一个库。
-    private static string ResolveSqlitePath(string connectionString, string contentRootPath)
-    {
-        foreach (string key in new[] { "Data Source", "Filename" })
-        {
-            string prefix = key + "=";
-            int index = connectionString.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
-            if (index < 0)
-            {
-                continue;
-            }
-
-            int start = index + prefix.Length;
-            int end = connectionString.IndexOf(';', start);
-            string value = (end < 0 ? connectionString[start..] : connectionString[start..end]).Trim();
-            return connectionString[..start] + ExpandPath(value, contentRootPath) + (end < 0 ? string.Empty : connectionString[end..]);
-        }
-
-        return ExpandPath(connectionString.Trim(), contentRootPath);
-    }
-
-    private static string ExpandPath(string path, string contentRootPath)
-    {
-        if (path.Length == 0 || path == ":memory:" || Path.IsPathRooted(path))
-        {
-            return path;
-        }
-
-        string fullPath = Path.GetFullPath(Path.Combine(contentRootPath, path));
-        string? directory = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        return fullPath;
     }
 
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
     public override void OnApplicationInitialization(ApplicationInitializationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

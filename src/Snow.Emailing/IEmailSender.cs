@@ -2,8 +2,7 @@ namespace Snow.Emailing;
 
 /// <summary>
 /// 邮件发送器: 无状态, 一封邮件一个 <see cref="EmailMessage"/> 实例
-/// <para>默认实现 <see cref="NullEmailSender"/> 只记日志不投递; 引入 Snow.Emailing.MailKit 后由
-/// MailKitEmailSender 顶替。</para>
+/// <para>本包内置 <see cref="NullEmailSender"/> 与 <see cref="MailKitEmailSender"/>, 约定注册会解析到 MailKit 实现。</para>
 /// </summary>
 public interface IEmailSender
 {

@@ -7,13 +7,19 @@ namespace Snow.Settings;
 /// </summary>
 public class SnowSettingOptions
 {
-    /// <summary>配置项定义提供器类型</summary>
+    /// <summary>
+    /// 配置项定义提供器类型
+    /// </summary>
     public ITypeList<SettingDefinitionProvider> DefinitionProviders { get; }
 
-    /// <summary>从最终定义表中删除的配置项名称</summary>
+    /// <summary>
+    /// 从最终定义表中删除的配置项名称
+    /// </summary>
     public HashSet<string> DeletedSettings { get; }
 
-    /// <summary>解密失败时是否返回原文(而不是空串), 默认 true</summary>
+    /// <summary>
+    /// 解密失败时是否返回原文(而不是空串), 默认 true
+    /// </summary>
     public bool ReturnOriginalValueIfDecryptFailed { get; set; }
 
     public SnowSettingOptions()

@@ -136,13 +136,19 @@ public class CastleInterceptionTests
     [TransientService]
     public sealed class CastleCountInterceptor : SnowInterceptor
     {
-        /// <summary>进入次数</summary>
+        /// <summary>
+        /// 进入次数
+        /// </summary>
         public static int Entered;
 
-        /// <summary>退出次数</summary>
+        /// <summary>
+        /// 退出次数
+        /// </summary>
         public static int Exited;
 
-        /// <summary>清零计数</summary>
+        /// <summary>
+        /// 清零计数
+        /// </summary>
         public static void Reset()
         {
             Entered = 0;
@@ -167,7 +173,9 @@ public class CastleInterceptionTests
     [CastleCountInterceptor]
     public class CastleClassProbe
     {
-        /// <summary>工作方法</summary>
+        /// <summary>
+        /// 工作方法
+        /// </summary>
         public virtual string Work(string name)
         {
             return "work-" + name;
@@ -179,7 +187,9 @@ public class CastleInterceptionTests
     /// </summary>
     public interface ICastleSealedProbe
     {
-        /// <summary>工作方法</summary>
+        /// <summary>
+        /// 工作方法
+        /// </summary>
         string Work(string name);
     }
 
@@ -203,7 +213,9 @@ public class CastleInterceptionTests
     /// </summary>
     public interface ICastleSingletonProbe
     {
-        /// <summary>工作方法</summary>
+        /// <summary>
+        /// 工作方法
+        /// </summary>
         string Work(string name);
     }
 

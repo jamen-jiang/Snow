@@ -31,8 +31,6 @@ namespace Snow.AspNetCore.Mvc.Validation;
 public class SnowValidationActionFilter : IAsyncActionFilter, ISnowFilter
 {
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
-    /// <param name="next">后续执行委托</param>
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);

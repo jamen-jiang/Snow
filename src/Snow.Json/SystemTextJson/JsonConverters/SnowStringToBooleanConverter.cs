@@ -12,9 +12,6 @@ namespace Snow.Json.SystemTextJson.JsonConverters;
 public class SnowStringToBooleanConverter : JsonConverter<bool>
 {
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
@@ -35,9 +32,6 @@ public class SnowStringToBooleanConverter : JsonConverter<bool>
     }
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="value">布尔值</param>
-    /// <param name="options">序列化选项</param>
     public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
     {
         writer.WriteBooleanValue(value);

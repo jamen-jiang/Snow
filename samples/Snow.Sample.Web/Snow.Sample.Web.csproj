@@ -23,8 +23,6 @@
     <ProjectReference Include="..\..\src\Snow.AspNetCore.SignalR\Snow.AspNetCore.SignalR.csproj" />
     <ProjectReference Include="..\..\src\Snow.AspNetCore.Authentication\Snow.AspNetCore.Authentication.csproj" />
     <ProjectReference Include="..\..\src\Snow.Authorization\Snow.Authorization.csproj" />
-    <ProjectReference Include="..\..\src\Snow.BackgroundJobs\Snow.BackgroundJobs.csproj" />
-    <ProjectReference Include="..\..\src\Snow.BackgroundJobs.Hangfire\Snow.BackgroundJobs.Hangfire.csproj" />
     <ProjectReference Include="..\..\src\Snow.Caching\Snow.Caching.csproj" />
     <ProjectReference Include="..\..\src\Snow.Caching.StackExchangeRedis\Snow.Caching.StackExchangeRedis.csproj" />
     <ProjectReference Include="..\..\src\Snow.Core\Snow.Core.csproj" />
@@ -33,7 +31,6 @@
     <PackageReference Include="DistributedLock.Redis" />
     <ProjectReference Include="..\..\src\Snow.Domain\Snow.Domain.csproj" />
     <ProjectReference Include="..\..\src\Snow.Emailing\Snow.Emailing.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Emailing.MailKit\Snow.Emailing.MailKit.csproj" />
     <ProjectReference Include="..\..\src\Snow.EntityFrameworkCore\Snow.EntityFrameworkCore.csproj" />
     <ProjectReference Include="..\..\src\Snow.EntityFrameworkCore.MySql\Snow.EntityFrameworkCore.MySql.csproj" />
     <ProjectReference Include="..\..\src\Snow.EntityFrameworkCore.PostgreSql\Snow.EntityFrameworkCore.PostgreSql.csproj" />
@@ -41,14 +38,13 @@
     <ProjectReference Include="..\..\src\Snow.EntityFrameworkCore.Sqlite\Snow.EntityFrameworkCore.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Snow.EventBus\Snow.EventBus.csproj" />
     <ProjectReference Include="..\..\src\Snow.Ftping\Snow.Ftping.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Ftping.FluentFTP\Snow.Ftping.FluentFTP.csproj" />
+    <ProjectReference Include="..\..\src\Snow.Hangfire\Snow.Hangfire.csproj" />
     <ProjectReference Include="..\..\src\Snow.Http.Client\Snow.Http.Client.csproj" />
     <ProjectReference Include="..\..\src\Snow.Json\Snow.Json.csproj" />
     <ProjectReference Include="..\..\src\Snow.Json.Newtonsoft\Snow.Json.Newtonsoft.csproj" />
     <ProjectReference Include="..\..\src\Snow.Localization\Snow.Localization.csproj" />
     <ProjectReference Include="..\..\src\Snow.Messaging\Snow.Messaging.csproj" />
     <ProjectReference Include="..\..\src\Snow.ObjectMapping\Snow.ObjectMapping.csproj" />
-    <ProjectReference Include="..\..\src\Snow.ObjectMapping.Mapster\Snow.ObjectMapping.Mapster.csproj" />
     <ProjectReference Include="..\..\src\Snow.OpenApi\Snow.OpenApi.csproj" />
     <ProjectReference Include="..\..\src\Snow.Security\Snow.Security.csproj" />
     <ProjectReference Include="..\..\src\Snow.Timing\Snow.Timing.csproj" />
@@ -57,12 +53,23 @@
     <ProjectReference Include="..\..\src\Snow.Validation\Snow.Validation.csproj" />
     <ProjectReference Include="..\..\src\Snow.Validation.FluentValidation\Snow.Validation.FluentValidation.csproj" />
     <ProjectReference Include="..\..\src\Snow.Workflows\Snow.Workflows.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Workflows.Elsa\Snow.Workflows.Elsa.csproj" />
+  </ItemGroup>
+
+  <!-- Elsa 3 示例配置: 管理 API 与 EF Core SQLite 持久化由宿主自己引用 -->
+  <ItemGroup>
+    <PackageReference Include="Elsa.Workflows.Api" />
+    <PackageReference Include="Elsa.Persistence.EFCore" />
+    <PackageReference Include="Elsa.Persistence.EFCore.Sqlite" />
   </ItemGroup>
 
   <!-- Hangfire 持久化存储(示例用 SQLite 文件库): 只示例宿主需要, 框架包本身不引 -->
   <ItemGroup>
     <PackageReference Include="Hangfire.Storage.SQLite" />
+  </ItemGroup>
+
+  <!-- Serilog MSSQL sink(示例宿主自己引用): 框架包本身不引 -->
+  <ItemGroup>
+    <PackageReference Include="Serilog.Sinks.MSSqlServer" />
   </ItemGroup>
 
 </Project>

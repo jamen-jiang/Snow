@@ -25,7 +25,6 @@ public class MethodInvocationValidator : IMethodInvocationValidator
     }
 
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
     public virtual Task ValidateAsync(MethodInvocationValidationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

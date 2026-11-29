@@ -5,6 +5,8 @@ namespace Snow.Settings;
 /// </summary>
 public abstract class SettingDefinitionProvider
 {
-    /// <summary>声明配置项</summary>
+    /// <summary>
+    /// 声明配置项
+    /// </summary>
     public abstract void Define(SettingDefinitionContext context);
 }

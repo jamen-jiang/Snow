@@ -29,8 +29,6 @@ public sealed class SnowOpenApiModule : SnowModule
         // 选项不读配置节(与 ABP 一致): 宿主在 PreConfigureServices 里 Configure<SnowOpenApiOptions>(...)
         SnowOpenApiOptions openApi = context.Services.GetOptions<SnowOpenApiOptions>();
 
-        context.Services.AddSingleton(openApi);
-
         if (!openApi.Enabled)
         {
             return;

@@ -5,9 +5,13 @@ namespace Snow.Localization.Json;
 /// </summary>
 public class JsonLocalizationFile
 {
-    /// <summary>文化名, 如 en / zh-Hans</summary>
+    /// <summary>
+    /// 文化名, 如 en / zh-Hans
+    /// </summary>
     public string Culture { get; set; } = string.Empty;
 
-    /// <summary>文本</summary>
+    /// <summary>
+    /// 文本
+    /// </summary>
     public Dictionary<string, object?> Texts { get; set; } = new();
 }

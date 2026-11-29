@@ -1,13 +1,15 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using Snow.Json;
 using Snow.Modularity;
+using Snow.Uow;
 
 namespace Snow.Caching;
 
 /// <summary>
-/// 分布式缓存模块: 注册默认进程内缓存(宿主接 Redis 时自动被替换)与强类型缓存门面
+/// 分布式缓存模块: 注册默认进程内缓存(宿主接 Redis 时自动被替换)、键规范化/序列化与强类型缓存门面
+/// <para>对齐 Volo.Abp.Caching 的非 Hybrid 部分。</para>
 /// </summary>
+[DependsOn(typeof(SnowJsonModule), typeof(SnowUowModule))]
 public sealed class SnowCachingModule : SnowModule
 {
     /// <inheritdoc />
@@ -22,14 +24,21 @@ public sealed class SnowCachingModule : SnowModule
         context.Services.AddMemoryCache();
         context.Services.AddDistributedMemoryCache();
 
-        // 默认滑动过期 20 分钟(对齐 AbpCachingModule: 模块只给默认值, 不读配置节)。
-        // 宿主要用配置文件覆盖就自己写 Configure<DistributedCacheOptions>(Configuration.GetSection("DistributedCache"))
-        Configure<DistributedCacheOptions>(options =>
+        context.Services.AddSingleton(typeof(IDistributedCache<>), typeof(DistributedCache<>));
+        context.Services.AddSingleton(typeof(IDistributedCache<,>), typeof(DistributedCache<,>));
+
+        // 默认滑动过期 20 分钟(对齐 AbpCachingModule)
+        Configure<DistributedCacheOptions>(cacheOptions =>
         {
-            if (options.GlobalCacheEntryOptions.SlidingExpiration is null && options.GlobalCacheEntryOptions.AbsoluteExpiration is null && options.GlobalCacheEntryOptions.AbsoluteExpirationRelativeToNow is null)
-            {
-                options.GlobalCacheEntryOptions.SlidingExpiration = TimeSpan.FromMinutes(20);
-            }
+            cacheOptions.GlobalCacheEntryOptions.SlidingExpiration = TimeSpan.FromMinutes(20);
         });
+
+        if (context.Services.GetSingletonInstanceOrNull<ISnowHostEnvironment>()?.IsDevelopment() == true)
+        {
+            Configure<DistributedCacheOptions>(options =>
+            {
+                options.HideErrors = false;
+            });
+        }
     }
 }

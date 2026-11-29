@@ -7,10 +7,14 @@ namespace Snow.VirtualFileSystem;
 /// </summary>
 public class VirtualFileSetInfo
 {
-    /// <summary>文件提供器</summary>
+    /// <summary>
+    /// 文件提供器
+    /// </summary>
     public IFileProvider FileProvider { get; }
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public VirtualFileSetInfo(IFileProvider fileProvider)
     {
         FileProvider = Check.NotNull(fileProvider, nameof(fileProvider));

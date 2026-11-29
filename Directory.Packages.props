@@ -70,8 +70,9 @@
 
     <!-- 日志: Serilog 宿主集成 -->
     <PackageVersion Include="Serilog.AspNetCore" Version="11.0.0" />
+    <PackageVersion Include="Serilog.Sinks.MSSqlServer" Version="10.0.0" />
 
-    <!-- 邮件: MailKit 的 SMTP 客户端(MimeKit 随它一并带入), 只被 Snow.Emailing.MailKit 引用 -->
+    <!-- 邮件: MailKit 的 SMTP 客户端(MimeKit 随它一并带入), 由 Snow.Emailing 引用 -->
     <PackageVersion Include="MailKit" Version="5.0.0" />
 
     <!-- FTP: FluentFTP 客户端, 只被 Snow.Ftping.FluentFTP 引用 -->
@@ -84,13 +85,13 @@
     <PackageVersion Include="FluentValidation" Version="12.1.1" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
 
-    <!-- 工作流: Elsa 3 引擎(核心/HTTP/JS 表达式/管理 API/EF Core 持久化 + SQLite 提供程序), 只被 Snow.Workflows.Elsa 引用 -->
-    <PackageVersion Include="Elsa" Version="3.10.2" />
-    <PackageVersion Include="Elsa.Http" Version="3.10.2" />
-    <PackageVersion Include="Elsa.Expressions.JavaScript" Version="3.10.2" />
-    <PackageVersion Include="Elsa.Workflows.Api" Version="3.10.2" />
-    <PackageVersion Include="Elsa.Persistence.EFCore" Version="3.10.2" />
-    <PackageVersion Include="Elsa.Persistence.EFCore.Sqlite" Version="3.10.2" />
+    <!-- 工作流: Elsa 3 引擎(核心/HTTP/JS 表达式/管理 API/EF Core 持久化 + SQLite 提供程序), 只被 Snow.Elsa 与示例宿主引用 -->
+    <PackageVersion Include="Elsa" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Http" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Expressions.JavaScript" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Workflows.Api" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Persistence.EFCore" Version="3.10.3" />
+    <PackageVersion Include="Elsa.Persistence.EFCore.Sqlite" Version="3.10.3" />
 
     <!-- API 文档: 官方 OpenAPI 生成器出文档, Scalar 出调试界面, 只被 Snow.OpenApi 引用 -->
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />

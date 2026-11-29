@@ -287,7 +287,6 @@ public class AopCastleTests
         }
 
         /// <inheritdoc />
-        /// <param name="invocation">方法调用</param>
         public override async Task InterceptAsync(ISnowMethodInvocation invocation)
         {
             Interlocked.Increment(ref Entered);
@@ -314,7 +313,6 @@ public class AopCastleTests
     public sealed class ShortCircuitInterceptor : SnowInterceptor
     {
         /// <inheritdoc />
-        /// <param name="invocation">方法调用</param>
         public override Task InterceptAsync(ISnowMethodInvocation invocation)
         {
             if (!invocation.Method.IsDefined(typeof(ShortCircuitInterceptorAttribute), true))

@@ -10,7 +10,6 @@ namespace Snow.Ftping;
 public class FtpSettingProvider : SettingDefinitionProvider
 {
     /// <inheritdoc />
-    /// <param name="context">登记上下文</param>
     public override void Define(SettingDefinitionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

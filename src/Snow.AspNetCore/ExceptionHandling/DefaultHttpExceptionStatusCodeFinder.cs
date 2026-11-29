@@ -30,8 +30,6 @@ public class DefaultHttpExceptionStatusCodeFinder : IHttpExceptionStatusCodeFind
     }
 
     /// <inheritdoc />
-    /// <param name="httpContext">HTTP 上下文</param>
-    /// <param name="exception">异常</param>
     public virtual HttpStatusCode GetStatusCode(HttpContext httpContext, Exception exception)
     {
         // (1) 异常自带状态码

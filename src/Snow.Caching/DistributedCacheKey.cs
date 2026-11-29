@@ -7,13 +7,18 @@ using BclDistributedCache = Microsoft.Extensions.Caching.Distributed.IDistribute
 namespace Snow.Caching;
 
 /// <summary>
-/// 缓存键与值的唯一实现: 强类型缓存门面与 <see cref="CacheableAttribute"/> / <see cref="CacheEvictAttribute"/> 共用。
+/// 缓存键与值的唯一实现: 供 <see cref="CacheableAttribute"/> / <see cref="CacheEvictAttribute"/> 注解共用。
 /// <para>注解手上只有 <see cref="Type"/>, 注入不进 <see cref="IDistributedCache{TCacheItem}"/>; 键格式若在两边各写一份,
 /// 门面改格式后注解会静默全部 miss, 因此集中到这里。</para>
 /// </summary>
 internal static class DistributedCacheKey
 {
     internal const string KeyRoot = "snow:cache";
+
+    /// <summary>
+    /// 缓存值序列化选项(Web 默认: 驼峰命名)
+    /// </summary>
+    internal static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
     /// 代际版本键: 缓存名下所有条目共享一个版本号, 版本 +1 即整区失效
@@ -112,7 +117,7 @@ internal static class DistributedCacheKey
     /// </summary>
     /// <param name="value">缓存值</param>
     /// <returns>UTF-8 字节</returns>
-    internal static byte[] Serialize(object value) => JsonSerializer.SerializeToUtf8Bytes(value, DistributedCacheOptions.SerializerOptions);
+    internal static byte[] Serialize(object value) => JsonSerializer.SerializeToUtf8Bytes(value, DistributedCacheKey.SerializerOptions);
 
     /// <summary>
     /// 反序列化缓存值
@@ -120,7 +125,7 @@ internal static class DistributedCacheKey
     /// <param name="bytes">UTF-8 字节</param>
     /// <param name="type">目标类型</param>
     /// <returns>缓存值</returns>
-    internal static object? Deserialize(byte[] bytes, Type type) => JsonSerializer.Deserialize(bytes, type, DistributedCacheOptions.SerializerOptions);
+    internal static object? Deserialize(byte[] bytes, Type type) => JsonSerializer.Deserialize(bytes, type, DistributedCacheKey.SerializerOptions);
 
     /// <summary>
     /// 异常处置: 缓存故障不应影响主流程, 返回 true 表示已吞掉

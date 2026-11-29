@@ -68,8 +68,6 @@ public class DefaultExceptionToErrorInfoConverter : IExceptionToErrorInfoConvert
     }
 
     /// <inheritdoc />
-    /// <param name="exception">异常</param>
-    /// <param name="optionsAction">选项配置回调, 可为 null</param>
     public virtual RemoteServiceErrorInfo Convert(Exception exception, Action<SnowExceptionHandlingOptions>? optionsAction = null)
     {
         SnowExceptionHandlingOptions options = CreateDefaultOptions();

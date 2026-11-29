@@ -9,13 +9,19 @@ public sealed class SettingDefinitionContext
 {
     private readonly Dictionary<string, SettingDefinition> _definitions = new();
 
-    /// <summary>已声明的配置项</summary>
+    /// <summary>
+    /// 已声明的配置项
+    /// </summary>
     public IReadOnlyDictionary<string, SettingDefinition> Definitions => _definitions;
 
-    /// <summary>按名称取得定义; 不存在时返回 null</summary>
+    /// <summary>
+    /// 按名称取得定义; 不存在时返回 null
+    /// </summary>
     public SettingDefinition? GetOrNull(string name) => _definitions.GetValueOrDefault(name);
 
-    /// <summary>添加定义; 重名时抛出异常</summary>
+    /// <summary>
+    /// 添加定义; 重名时抛出异常
+    /// </summary>
     public void Add(params SettingDefinition[] definitions)
     {
         ArgumentNullException.ThrowIfNull(definitions);
@@ -29,6 +35,8 @@ public sealed class SettingDefinitionContext
         }
     }
 
-    /// <summary>移除定义</summary>
+    /// <summary>
+    /// 移除定义
+    /// </summary>
     public void Remove(string name) => _definitions.Remove(name);
 }

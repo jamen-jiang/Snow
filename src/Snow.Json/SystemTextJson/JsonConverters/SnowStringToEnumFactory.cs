@@ -33,15 +33,12 @@ public class SnowStringToEnumFactory : JsonConverterFactory
     }
 
     /// <inheritdoc />
-    /// <param name="typeToConvert">待转换类型</param>
     public override bool CanConvert(Type typeToConvert)
     {
         return typeToConvert.IsEnum;
     }
 
     /// <inheritdoc />
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
     {
         return (JsonConverter)Activator.CreateInstance(

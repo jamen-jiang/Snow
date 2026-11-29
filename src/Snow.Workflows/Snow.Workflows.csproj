@@ -6,11 +6,23 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Description>工作流契约: ISnowWorkflowRunner 启动与结果快照, 静默兜底实现(引擎实现见 Snow.Workflows.Elsa)</Description>
+    <AssemblyName>Snow.Workflows</AssemblyName>
+    <PackageId>Snow.Workflows</PackageId>
+    <RootNamespace>Snow.Workflows</RootNamespace>
+    <OutputType>Library</OutputType>
+    <IsPackable>true</IsPackable>
+    <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+    <Description>工作流: 契约与 Elsa 3 实现(启动/结果快照 + Elsa 引擎接入; 存储/HTTP/API/身份/工作流类型由宿主通过 PreConfigure&lt;IModule&gt; 配置)</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Snow.Core\Snow.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Elsa" />
+    <PackageReference Include="Elsa.Http" />
+    <PackageReference Include="Elsa.Expressions.JavaScript" />
   </ItemGroup>
 
 </Project>

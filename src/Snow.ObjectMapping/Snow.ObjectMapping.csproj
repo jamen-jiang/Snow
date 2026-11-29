@@ -6,8 +6,12 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Description>对象映射契约: IObjectMapper 与扩展方法、映射异常与静默兜底实现(实现见 Snow.ObjectMapping.Mapster)</Description>
+    <Description>对象映射: IObjectMapper 与扩展方法、映射异常、静默兜底与 Mapster 实现(约定映射 + IRegister 配置扫描)</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mapster" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Snow.Core\Snow.Core.csproj" />

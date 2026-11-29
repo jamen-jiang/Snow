@@ -79,19 +79,27 @@ public class ValidationAttributeTests
     /// </summary>
     public sealed class ProbeDto
     {
-        /// <summary>必填名称</summary>
+        /// <summary>
+        /// 必填名称
+        /// </summary>
         [Required]
         public string? Name { get; set; }
     }
 
-    /// <summary>类级特性契约</summary>
+    /// <summary>
+    /// 类级特性契约
+    /// </summary>
     public interface IClassValidatedService
     {
-        /// <summary>执行</summary>
+        /// <summary>
+        /// 执行
+        /// </summary>
         void Run(ProbeDto argument);
     }
 
-    /// <summary>类级特性实现</summary>
+    /// <summary>
+    /// 类级特性实现
+    /// </summary>
     [Validation]
     [TransientService]
     public class ClassValidatedService : IClassValidatedService
@@ -102,14 +110,20 @@ public class ValidationAttributeTests
         }
     }
 
-    /// <summary>方法级特性契约</summary>
+    /// <summary>
+    /// 方法级特性契约
+    /// </summary>
     public interface IMethodValidatedService
     {
-        /// <summary>执行</summary>
+        /// <summary>
+        /// 执行
+        /// </summary>
         void Run(ProbeDto argument);
     }
 
-    /// <summary>方法级特性实现</summary>
+    /// <summary>
+    /// 方法级特性实现
+    /// </summary>
     [TransientService]
     public class MethodValidatedService : IMethodValidatedService
     {
@@ -120,14 +134,20 @@ public class ValidationAttributeTests
         }
     }
 
-    /// <summary>无特性契约</summary>
+    /// <summary>
+    /// 无特性契约
+    /// </summary>
     public interface IPlainService
     {
-        /// <summary>执行</summary>
+        /// <summary>
+        /// 执行
+        /// </summary>
         void Run(ProbeDto argument);
     }
 
-    /// <summary>无特性实现</summary>
+    /// <summary>
+    /// 无特性实现
+    /// </summary>
     [TransientService]
     public class PlainService : IPlainService
     {

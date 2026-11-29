@@ -5,10 +5,14 @@ namespace Snow.VirtualFileSystem;
 /// </summary>
 public class SnowVirtualFileSystemOptions
 {
-    /// <summary>虚拟文件集</summary>
+    /// <summary>
+    /// 虚拟文件集
+    /// </summary>
     public VirtualFileSetList FileSets { get; }
 
-    /// <summary>构造器</summary>
+    /// <summary>
+    /// 构造器
+    /// </summary>
     public SnowVirtualFileSystemOptions()
     {
         FileSets = new VirtualFileSetList();

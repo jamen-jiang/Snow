@@ -93,6 +93,25 @@ public class ConventionalRegistrationTests
         Assert.Equal(1, DisposableProbe.DisposeCount);
     }
 
+    /// <summary>
+    /// 开放泛型实现(形如 Snow.Data.DataFilter&lt;TFilter&gt;): 必须按实现类型定义登记,
+    /// 否则容器在 BuildServiceProvider 时抛
+    /// "Open generic service type '...' requires registering an open generic implementation type"
+    /// </summary>
+    [Fact]
+    public async Task OpenGenericImplementation_ResolvesClosedGeneric()
+    {
+        using ServiceProvider provider = await BuildProviderAsync();
+
+        IOpenGenericProbe<string> first = provider.GetRequiredService<IOpenGenericProbe<string>>();
+        IOpenGenericProbe<string> second = provider.GetRequiredService<IOpenGenericProbe<string>>();
+
+        Assert.Equal("String", first.Name);
+
+        // 单例: 同一个闭合类型多次解析必须是同一个对象
+        Assert.Same(first, second);
+    }
+
     private static async Task<ServiceProvider> BuildProviderAsync()
     {
         ServiceCollection services = new();
@@ -284,12 +303,35 @@ public class ConventionalRegistrationTests
         }
 
         /// <inheritdoc />
-        /// <param name="invocation">方法调用</param>
         public override async Task InterceptAsync(ISnowMethodInvocation invocation)
         {
             Interlocked.Increment(ref Entered);
 
             await invocation.ProceedAsync();
-        }
+            }
+}
+
+    /// <summary>
+    /// 开放泛型契约
+    /// </summary>
+    /// <typeparam name="T">闭合类型</typeparam>
+    public interface IOpenGenericProbe<T>
+    {
+        /// <summary>
+        /// 闭合类型名
+        /// </summary>
+        string Name { get; }
+    }
+
+    /// <summary>
+    /// 开放泛型实现: 与 Snow.Data.DataFilter&lt;TFilter&gt; 同一形态
+    /// </summary>
+    /// <typeparam name="T">闭合类型</typeparam>
+    [SingletonService]
+    public sealed class OpenGenericProbe<T> : IOpenGenericProbe<T>
+        where T : class
+    {
+        /// <inheritdoc />
+        public string Name => typeof(T).Name;
     }
 }

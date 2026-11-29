@@ -15,7 +15,6 @@ namespace Snow.Validation.FluentValidation;
 public sealed class SnowValidationFluentValidationModule : SnowModule
 {
     /// <inheritdoc />
-    /// <param name="context">上下文</param>
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -27,8 +26,6 @@ public sealed class SnowValidationFluentValidationModule : SnowModule
         {
             return;
         }
-
-        context.Services.AddSingleton(options);
 
         if (options.ScanValidators)
         {

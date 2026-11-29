@@ -50,9 +50,6 @@ public sealed class CacheNameAttribute : Attribute
             return attribute.Name;
         }
 
-        string fullName = cacheItemType.FullName ?? cacheItemType.Name;
-        const string suffix = "CacheItem";
-
-        return fullName.EndsWith(suffix, StringComparison.Ordinal) ? fullName[..^suffix.Length] : fullName;
+        return cacheItemType.FullName!.RemovePostFix("CacheItem")!;
     }
 }

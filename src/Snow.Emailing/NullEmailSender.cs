@@ -5,8 +5,7 @@ namespace Snow.Emailing;
 
 /// <summary>
 /// 静默邮件发送器: 不连任何服务器, 只把要发的内容记进日志
-/// <para>作为 <see cref="IEmailSender"/> 的兜底实现, 引入 Snow.Emailing.MailKit 后由
-/// <c>MailKitEmailSender</c> 顶替。这样开发期不配 SMTP 也能启动, 生产漏配则只在日志里留痕。</para>
+/// <para>作为 <see cref="IEmailSender"/> 的兜底实现, 同包的 <c>MailKitEmailSender</c> 会顶替它; 仅供不需要真实投递的测试或定制宿主显式使用。</para>
 /// </summary>
 [TransientService]
 public sealed class NullEmailSender : IEmailSender
@@ -23,8 +22,6 @@ public sealed class NullEmailSender : IEmailSender
     }
 
     /// <inheritdoc />
-    /// <param name="message">消息</param>
-    /// <param name="cancellationToken">取消令牌</param>
     public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -41,8 +38,6 @@ public sealed class NullEmailSender : IEmailSender
     }
 
     /// <inheritdoc />
-    /// <param name="configure">配置回调</param>
-    /// <param name="cancellationToken">取消令牌</param>
     public Task SendAsync(Action<EmailMessage> configure, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(configure);
@@ -53,8 +48,6 @@ public sealed class NullEmailSender : IEmailSender
     }
 
     /// <inheritdoc />
-    /// <param name="messages">邮件消息集合</param>
-    /// <param name="cancellationToken">取消令牌</param>
     public async Task SendManyAsync(IEnumerable<EmailMessage> messages, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(messages);

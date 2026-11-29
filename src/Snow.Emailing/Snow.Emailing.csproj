@@ -6,8 +6,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Description>邮件发送契约与配置项</Description>
+    <Description>邮件发送: 邮件模型、配置项与 MailKit 实现(MimeKit 组装正文与附件, SmtpClient 走 SSL/STARTTLS 投递)</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MailKit 自带 MimeKit 依赖, 无需单独引用 -->
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Snow.Core\Snow.Core.csproj" />

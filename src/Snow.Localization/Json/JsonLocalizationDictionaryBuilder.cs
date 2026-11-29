@@ -17,7 +17,9 @@ public static class JsonLocalizationDictionaryBuilder
         AllowTrailingCommas = true,
     };
 
-    /// <summary>从 json 字符串构建; 没有 culture 时返回 null</summary>
+    /// <summary>
+    /// 从 json 字符串构建; 没有 culture 时返回 null
+    /// </summary>
     /// <param name="jsonString">Json 字符串</param>
     public static (string CultureName, Dictionary<string, LocalizedString> Texts)? BuildFromJsonString(string jsonString)
     {

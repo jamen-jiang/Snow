@@ -10,9 +10,6 @@ namespace Snow.Json.SystemTextJson.JsonConverters;
 public class ObjectToInferredTypesConverter : JsonConverter<object>
 {
     /// <inheritdoc />
-    /// <param name="reader">JSON 读取器</param>
-    /// <param name="typeToConvert">待转换类型</param>
-    /// <param name="options">序列化选项</param>
     public override object Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => (reader.TokenType switch
     {
         JsonTokenType.True => true,
@@ -25,9 +22,6 @@ public class ObjectToInferredTypesConverter : JsonConverter<object>
     })!;
 
     /// <inheritdoc />
-    /// <param name="writer">JSON 写入器</param>
-    /// <param name="objectToWrite">待写入对象</param>
-    /// <param name="options">序列化选项</param>
     public override void Write(Utf8JsonWriter writer, object objectToWrite, JsonSerializerOptions options)
     {
         Type runtimeType = objectToWrite.GetType();

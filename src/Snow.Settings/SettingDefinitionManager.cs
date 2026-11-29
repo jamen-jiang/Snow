@@ -24,7 +24,9 @@ internal sealed class SettingDefinitionManager
         _serviceProvider = serviceProvider;
     }
 
-    /// <summary>按名称取得定义; 不存在时返回 null</summary>
+    /// <summary>
+    /// 按名称取得定义; 不存在时返回 null
+    /// </summary>
     public SettingDefinition? GetOrNull(string name) => Definitions.GetValueOrDefault(name);
 
     private IReadOnlyDictionary<string, SettingDefinition> Definitions
