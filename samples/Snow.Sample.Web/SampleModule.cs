@@ -220,7 +220,7 @@ public sealed class SampleModule : SnowModule
                 .WriteTo.Console()
                 .WriteTo.MSSqlServer(
                     connectionString: context.Configuration.GetConnectionString("Default")
-                        ?? throw new InvalidOperationException("缺少配置 ConnectionStrings:Log。"),
+                        ?? throw new InvalidOperationException("缺少配置 ConnectionStrings:Default。"),
                     sinkOptions: sinkOptions,
                     columnOptions: columnOptions);
         });
