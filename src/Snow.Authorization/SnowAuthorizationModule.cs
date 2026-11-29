@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Snow.Authorization.Permissions;
@@ -39,5 +40,22 @@ public sealed class SnowAuthorizationModule : SnowModule
         {
             context.Services.TryAddEnumerable(ServiceDescriptor.Singleton(typeof(PermissionDefinitionProvider), providerType));
         }
+
+        // 授权处理器必须在这里显式登记, 不能只靠约定注册:
+        // 约定注册只扫"各模块 AllAssemblies"里的程序集(SnowApplication 里 CollectCandidates 的唯一调用点),
+        // 而模块的 AllAssemblies 收的是依赖模块的程序集, 不含模块自身所在的程序集;
+        // 于是 Snow.Authorization.dll 里标了 [ExposeServices(typeof(IAuthorizationHandler))] 的这两个处理器
+        // 永远没有机会被登记 —— 动态策略里挂着 PermissionRequirement, 容器里却没有任何 handler 处理它,
+        // 结果是认证通过也一律 403, 而编译、启动、日志全都不报错。
+        // 用 TryAddEnumerable 按实现类型去重: 将来约定注册真覆盖到这里也不会重复登记。
+        context.Services.TryAddEnumerable(new ServiceDescriptor(
+            typeof(IAuthorizationHandler),
+            typeof(PermissionRequirementHandler),
+            ServiceLifetime.Scoped));
+
+        context.Services.TryAddEnumerable(new ServiceDescriptor(
+            typeof(IAuthorizationHandler),
+            typeof(AnyPermissionRequirementHandler),
+            ServiceLifetime.Scoped));
     }
 }
