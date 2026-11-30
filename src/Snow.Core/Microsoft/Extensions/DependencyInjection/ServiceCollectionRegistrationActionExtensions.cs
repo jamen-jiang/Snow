@@ -1,4 +1,5 @@
 using Snow.DependencyInjection;
+using Snow.DynamicProxy;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -18,6 +19,22 @@ public static class ServiceCollectionRegistrationActionExtensions
         ArgumentNullException.ThrowIfNull(registrationAction);
 
         GetOrCreateRegistrationActionList(services).Add(registrationAction);
+    }
+
+    /// <summary>
+    /// 挂一个"按特性触发"的服务登记动作: 实现类型(或它的方法/接口)带 <typeparamref name="TAttribute"/> 时,
+    /// 自动给它挂上 <typeparamref name="TInterceptor"/>
+    /// <para>能力包只需要这一行接线, 不必再为每个 AOP 新建一个 <c>XxxInterceptorRegistrar</c> 类 ——
+    /// 判定逻辑统一在 <see cref="AttributeInterceptorRegistrar"/> 里。</para>
+    /// </summary>
+    /// <typeparam name="TAttribute">触发拦截的特性类型</typeparam>
+    /// <typeparam name="TInterceptor">要挂上的拦截器类型</typeparam>
+    /// <param name="services">服务集合</param>
+    public static void OnRegistered<TAttribute, TInterceptor>(this IServiceCollection services)
+        where TAttribute : Attribute
+        where TInterceptor : class, ISnowInterceptor
+    {
+        services.OnRegistered(AttributeInterceptorRegistrar.RegisterIfNeeded<TAttribute, TInterceptor>);
     }
 
     /// <summary>

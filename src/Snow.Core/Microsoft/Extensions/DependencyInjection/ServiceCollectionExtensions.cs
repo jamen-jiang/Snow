@@ -33,14 +33,17 @@ public static class ServiceCollectionExtensions
     /// </summary>
     /// <param name="services">服务集合</param>
     /// <param name="candidates">扫描得到的候选登记</param>
-    internal static void ApplyConventionalRegistrations(IServiceCollection services, IReadOnlyList<ConventionalRegistration> candidates)
+    /// <returns>本次写出的描述符; 它们已经挂过拦截器, 后续的第二趟接管要按引用跳过它们</returns>
+    internal static List<ServiceDescriptor> ApplyConventionalRegistrations(IServiceCollection services, IReadOnlyList<ConventionalRegistration> candidates)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(candidates);
 
+        List<ServiceDescriptor> produced = new();
+
         if (candidates.Count == 0)
         {
-            return;
+            return produced;
         }
 
         // 写入前的登记快照: 显式登记(宿主或模块在 ConfigureServices 里写的)与框架自带登记都在里面
@@ -55,7 +58,7 @@ public static class ServiceCollectionExtensions
             {
                 if (candidate.Lifetime == lifetime && !candidate.ReplaceServices)
                 {
-                    AddDescriptors(services, candidate, presentServiceTypes, classInterceptorsDisabled);
+                    AddDescriptors(services, produced, candidate, presentServiceTypes, classInterceptorsDisabled);
                 }
             }
         }
@@ -70,10 +73,93 @@ public static class ServiceCollectionExtensions
 
             foreach (Type serviceType in candidate.ServiceTypes)
             {
-                RemoveDescriptors(services, serviceType);
+                RemoveDescriptors(services, produced, serviceType);
             }
 
-            AddDescriptors(services, candidate, presentServiceTypes, classInterceptorsDisabled);
+            AddDescriptors(services, produced, candidate, presentServiceTypes, classInterceptorsDisabled);
+        }
+
+        return produced;
+    }
+
+    /// <summary>
+    /// 第二趟: 给约定登记之外的显式登记补上拦截器接管
+    /// <para>对应 ABP 由 Autofac 遍历 <c>IServiceCollection</c> 每条描述符并调 <c>ConfigureAbpConventions</c> 的做法
+    /// (<c>AutofacRegistration.Register</c>): 无论服务是约定注册出来的还是宿主手写 <c>services.AddTransient&lt;ICommandHandler&lt;,&gt;, XxxHandler&gt;()</c> 登记的,
+    /// 只要实现类型命中了登记动作, 就换成代理。</para>
+    /// <para>第一趟的产物已经挂过拦截器, 这里按引用跳过, 避免同一个实现被包两层代理 —— 跳过依据是"这一趟自己写出来的描述符",
+    /// 而不是"约定产物恰好是工厂描述符"这种实现细节。</para>
+    /// <para>工厂/实例/键控/开放泛型描述符没有可判定的实现类型, 一律保持原样(ABP 对工厂与实例描述符也是同样处理)。</para>
+    /// </summary>
+    /// <param name="services">服务集合</param>
+    /// <param name="conventionalDescriptors">第一趟写出的描述符</param>
+    internal static void ApplyInterceptionRegistrations(
+        IServiceCollection services,
+        IReadOnlyList<ServiceDescriptor> conventionalDescriptors)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(conventionalDescriptors);
+
+        ServiceRegistrationActionList registrationActionList = services.GetRegistrationActionList();
+
+        // 没人挂登记动作就没人要拦截器, 直接返回
+        if (registrationActionList.Count == 0)
+        {
+            return;
+        }
+
+        bool classInterceptorsDisabled = registrationActionList.IsClassInterceptorsDisabled;
+        HashSet<ServiceDescriptor> alreadyIntercepted = new(conventionalDescriptors, ReferenceEqualityComparer.Instance);
+
+        for (int index = 0; index < services.Count; index++)
+        {
+            ServiceDescriptor descriptor = services[index];
+
+            if (alreadyIntercepted.Contains(descriptor))
+            {
+                continue;
+            }
+
+            // 键控服务的工厂签名与解析路径都不同, 这里不接管
+            if (descriptor.IsKeyedService)
+            {
+                continue;
+            }
+
+            Type? implementationType = descriptor.ImplementationType;
+
+            // 工厂与实例描述符拿不到实现类型, 无从判定要不要拦
+            if (implementationType is null)
+            {
+                continue;
+            }
+
+            // 开放泛型做不了代理: 这里静默跳过而不是让启动失败(约定注册那条路上带拦截器的开放泛型是显式报错的)
+            if (implementationType.IsGenericTypeDefinition || descriptor.ServiceType.IsGenericTypeDefinition)
+            {
+                continue;
+            }
+
+            Type serviceType = descriptor.ServiceType;
+            Type[] interceptorTypes = GetInterceptorTypes(registrationActionList, serviceType, implementationType, descriptor.ServiceKey);
+
+            if (interceptorTypes.Length == 0)
+            {
+                continue;
+            }
+
+            // 按具体类型登记、又做不了类代理时保持原样: 接口代理冒充不了具体类型, 换掉只会让按具体类型注入的地方解析失败
+            if (serviceType == implementationType &&
+                (classInterceptorsDisabled || !CanProxyClass(implementationType)))
+            {
+                continue;
+            }
+
+            // 按索引原地替换: 不能用 Replace, 同一服务类型有多条描述符时会换错或抛
+            services[index] = new ServiceDescriptor(
+                serviceType,
+                serviceProvider => CreateProxy(serviceProvider, implementationType, serviceType, interceptorTypes),
+                descriptor.Lifetime);
         }
     }
 
@@ -111,12 +197,16 @@ public static class ServiceCollectionExtensions
                 }
 
                 ServiceLifetime? lifetime = GetLifetime(type);
-                Type[] interceptorTypes = GetInterceptorTypes(registrationActionList, type);
+                Type[] interceptorTypes = GetInterceptorTypes(registrationActionList, type, type);
 
                 if (lifetime is null)
                 {
-                    // 只挂了拦截器、没标服务注解时按瞬态登记, 做到"一个注解即可用"
-                    if (interceptorTypes.Length == 0)
+                    // 只挂了拦截器、没标服务注解时按瞬态登记, 做到"一个注解即可用"。
+                    // 前提是建得出类代理: 没有服务注解的类型只暴露自身, 建不出代理就拦不到,
+                    // 还会在 AddDescriptors 里报"挂了拦截器又暴露了自身"的错。
+                    // 典型例子是消息处理器把拦截器特性标在方法上 —— 它们由消息模块按接口登记,
+                    // 会在第二趟 ApplyInterceptionRegistrations 里被接管, 这里不能顺手再登记一份。
+                    if (interceptorTypes.Length == 0 || !CanProxyClass(type))
                     {
                         continue;
                     }
@@ -160,7 +250,8 @@ public static class ServiceCollectionExtensions
                 continue;
             }
 
-            Type[] interceptorTypes = GetInterceptorTypes(registrationActionList, registration.ImplementationType);
+            Type[] interceptorTypes = GetInterceptorTypes(
+                registrationActionList, registration.ImplementationType, registration.ImplementationType);
 
             candidates.Add(new ConventionalRegistration(
                 registration.ImplementationType,
@@ -181,14 +272,23 @@ public static class ServiceCollectionExtensions
     /// <param name="candidate">候选登记</param>
     /// <param name="presentServiceTypes">写入前的服务类型快照, 用于显式登记优先判定</param>
     /// <param name="classInterceptorsDisabled">类代理是否已全局关闭</param>
+    /// <param name="produced">本次写出的描述符, 就地追加</param>
     private static void AddDescriptors(
         IServiceCollection services,
+        List<ServiceDescriptor> produced,
         ConventionalRegistration candidate,
         HashSet<Type> presentServiceTypes,
         bool classInterceptorsDisabled)
     {
         bool hasInterceptors = candidate.Interceptors.Length > 0;
         Type implementationType = candidate.ImplementationType;
+
+        // 本趟写出的每一条都记下来: 第二趟按引用跳过它们, 避免对已经挂过拦截器的描述符再包一层代理
+        void Emit(ServiceDescriptor descriptor)
+        {
+            services.Add(descriptor);
+            produced.Add(descriptor);
+        }
 
         // 开放泛型定义交给代理工厂必然失败(代理需要具体类型), 在这里提前报错而不是等到第一次解析
         if (hasInterceptors && implementationType.IsGenericTypeDefinition)
@@ -228,10 +328,10 @@ public static class ServiceCollectionExtensions
             if (implementationExplicitlyRegistered)
             {
                 // 宿主显式登记过实现类型: 这里接管。否则解析具体类型拿到宿主的裸实例、解析接口拿到另一个代理对象, 变成两套状态
-                RemoveDescriptors(services, implementationType);
+                RemoveDescriptors(services, produced, implementationType);
             }
 
-            services.Add(new ServiceDescriptor(
+            Emit(new ServiceDescriptor(
                 implementationType,
                 serviceProvider => CreateProxy(
                     serviceProvider, implementationType, implementationType, candidate.Interceptors),
@@ -267,7 +367,7 @@ public static class ServiceCollectionExtensions
             anchor = firstInterface;
 
             Type serviceType = anchor;
-            services.Add(new ServiceDescriptor(
+            Emit(new ServiceDescriptor(
                 anchor,
                 serviceProvider => CreateProxy(serviceProvider, implementationType, serviceType, candidate.Interceptors),
                 candidate.Lifetime));
@@ -279,7 +379,7 @@ public static class ServiceCollectionExtensions
 
             if (!implementationExplicitlyRegistered)
             {
-                services.Add(new ServiceDescriptor(anchor, implementationType, candidate.Lifetime));
+                Emit(new ServiceDescriptor(anchor, implementationType, candidate.Lifetime));
             }
         }
         else
@@ -291,7 +391,7 @@ public static class ServiceCollectionExtensions
             }
 
             anchor = targetServiceTypes[0];
-            services.Add(new ServiceDescriptor(anchor, implementationType, candidate.Lifetime));
+            Emit(new ServiceDescriptor(anchor, implementationType, candidate.Lifetime));
         }
 
         Type anchorServiceType = anchor;
@@ -310,12 +410,12 @@ public static class ServiceCollectionExtensions
 
             if (openGenericImplementation)
             {
-                services.Add(new ServiceDescriptor(serviceType, implementationType, candidate.Lifetime));
+                Emit(new ServiceDescriptor(serviceType, implementationType, candidate.Lifetime));
 
                 continue;
             }
 
-            services.Add(new ServiceDescriptor(
+            Emit(new ServiceDescriptor(
                 serviceType,
                 serviceProvider => serviceProvider.GetRequiredService(anchorServiceType),
                 candidate.Lifetime));
@@ -357,20 +457,28 @@ public static class ServiceCollectionExtensions
 
     /// <summary>
     /// 跑一遍登记动作, 取出该实现类型要挂的拦截器类型
-    /// <para>动作只看实现类型(与 ABP 的登记器一致), 所以在扫描期按「实现类型同时当服务类型」跑一次即可,
-    /// 不必等服务类型确定。带 <see cref="DisableSnowFeaturesAttribute.DisableInterceptors"/> 的类型直接放空。</para>
+    /// <para>与 ABP 的 <c>InvokeRegistrationActions</c> 一致: 把真正的服务类型、实现类型与服务键一起交给登记动作,
+    /// 登记动作因此能按服务类型决定拦不拦(ABP 的 <c>AddInterceptors</c> 就按 <c>serviceType.IsInterface</c> 分流)。
+    /// 约定扫描期还不知道服务类型, 那里传「实现类型同时当服务类型」即可。
+    /// 带 <see cref="DisableSnowFeaturesAttribute.DisableInterceptors"/> 的类型直接放空。</para>
     /// </summary>
     /// <param name="registrationActionList">各模块挂上的登记动作</param>
+    /// <param name="serviceType">服务类型</param>
     /// <param name="implementationType">实现类型</param>
+    /// <param name="serviceKey">服务键(键控服务时非空)</param>
     /// <returns>拦截器类型; 不拦截时返回空数组</returns>
-    private static Type[] GetInterceptorTypes(ServiceRegistrationActionList registrationActionList, Type implementationType)
+    private static Type[] GetInterceptorTypes(
+        ServiceRegistrationActionList registrationActionList,
+        Type serviceType,
+        Type implementationType,
+        object? serviceKey = null)
     {
         if (registrationActionList.Count == 0)
         {
             return Array.Empty<Type>();
         }
 
-        OnServiceRegistredContext context = new(implementationType, implementationType);
+        OnServiceRegistredContext context = new(serviceType, implementationType, serviceKey);
 
         foreach (Action<IOnServiceRegistredContext> registrationAction in registrationActionList)
         {
@@ -423,13 +531,15 @@ public static class ServiceCollectionExtensions
     /// 移除某个服务类型的全部既有登记
     /// </summary>
     /// <param name="services">服务集合</param>
+    /// <param name="produced">本次写出的描述符, 被移除的同步剔除</param>
     /// <param name="serviceType">服务类型</param>
-    private static void RemoveDescriptors(IServiceCollection services, Type serviceType)
+    private static void RemoveDescriptors(IServiceCollection services, List<ServiceDescriptor> produced, Type serviceType)
     {
         for (int index = services.Count - 1; index >= 0; index--)
         {
             if (services[index].ServiceType == serviceType)
             {
+                produced.Remove(services[index]);
                 services.RemoveAt(index);
             }
         }

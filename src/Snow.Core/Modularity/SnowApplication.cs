@@ -130,7 +130,12 @@ public sealed class SnowApplication
         }
 
         // 约定登记统一写入: 此时集合里已经有所有显式登记(宿主与模块的)
-        ServiceCollectionExtensions.ApplyConventionalRegistrations(Services, conventionalCandidates);
+        List<ServiceDescriptor> conventionalDescriptors =
+            ServiceCollectionExtensions.ApplyConventionalRegistrations(Services, conventionalCandidates);
+
+        // 再给约定登记之外的显式登记补上拦截器接管(对齐 ABP 由 Autofac 遍历每条描述符挂约定的做法):
+        // 消息处理器这类由模块手写 services.AddTransient 登记的服务, 走的正是这一趟
+        ServiceCollectionExtensions.ApplyInterceptionRegistrations(Services, conventionalDescriptors);
 
         DetachContext();
 
