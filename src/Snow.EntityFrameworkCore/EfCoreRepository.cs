@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
@@ -63,7 +64,11 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     public virtual async Task<TEntity?> FindAsync(long id, bool includeDetails = true, CancellationToken cancellationToken = default)
     {
         // 不走 DbSet.FindAsync: 它命中已跟踪的实例就直接返回, 只读仓储绕不过跟踪
-        return await (await GetQueryableAsync()).FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
+        IQueryable<TEntity> query = includeDetails
+            ? await WithDetailsAsync()
+            : await GetQueryableAsync();
+
+        return await query.FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -76,7 +81,53 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     /// <inheritdoc />
     public virtual async Task<List<TEntity>> GetListAsync(bool includeDetails = false, CancellationToken cancellationToken = default)
     {
-        return await (await GetQueryableAsync()).ToListAsync(cancellationToken);
+        IQueryable<TEntity> query = includeDetails
+            ? await WithDetailsAsync()
+            : await GetQueryableAsync();
+
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 加载详情用的查询(对齐 ABP 的 <c>WithDetailsAsync</c>)
+    /// <para>默认不加载任何导航属性, 与"不加载详情"等价; 需要加载的实体由子类重写本方法自行 <c>Include</c>,
+    /// 这样导航属性的取舍留在具体仓储里, 基类不猜。</para>
+    /// </summary>
+    /// <returns>查询对象</returns>
+    public virtual async Task<IQueryable<TEntity>> WithDetailsAsync()
+    {
+        return await GetQueryableAsync();
+    }
+
+    /// <summary>
+    /// 按属性选择器加载详情(对齐 ABP 的 <c>WithDetailsAsync(params Expression[])</c>)
+    /// </summary>
+    /// <param name="propertySelectors">导航属性选择器</param>
+    /// <returns>查询对象</returns>
+    public virtual async Task<IQueryable<TEntity>> WithDetailsAsync(params Expression<Func<TEntity, object>>[] propertySelectors)
+    {
+        return IncludeDetails(await GetQueryableAsync(), propertySelectors);
+    }
+
+    /// <summary>
+    /// 把导航属性选择器挂到查询上(对齐 ABP 的 <c>IncludeDetails</c>)
+    /// </summary>
+    /// <param name="query">查询对象</param>
+    /// <param name="propertySelectors">导航属性选择器</param>
+    /// <returns>挂好 Include 的查询对象</returns>
+    protected virtual IQueryable<TEntity> IncludeDetails(
+        IQueryable<TEntity> query,
+        Expression<Func<TEntity, object>>[] propertySelectors)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(propertySelectors);
+
+        foreach (Expression<Func<TEntity, object>> propertySelector in propertySelectors)
+        {
+            query = query.Include(propertySelector);
+        }
+
+        return query;
     }
 
     /// <inheritdoc />
