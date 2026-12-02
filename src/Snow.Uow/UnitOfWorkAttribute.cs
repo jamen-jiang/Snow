@@ -1,4 +1,4 @@
-using System.Reflection;
+using System.Data;
 
 namespace Snow.Uow;
 
@@ -8,17 +8,22 @@ namespace Snow.Uow;
 /// <para>本特性只是元数据, 真正干活的是 <see cref="UnitOfWorkInterceptor"/>, 由 <see cref="UnitOfWorkInterceptorRegistrar"/> 按它的存在挂上去。</para>
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Interface, AllowMultiple = false)]
-public sealed class UnitOfWorkAttribute : Attribute
+public class UnitOfWorkAttribute : Attribute
 {
     /// <summary>
-    /// 是否开启数据库事务(默认开启); 设为 false 表示只借用工作单元做统一保存, 不包事务
+    /// 是否开启数据库事务; 为 <c>null</c> 表示没表态, 由全局默认选项裁决(见 <see cref="UnitOfWorkDefaultOptions.CalculateIsTransactional"/>)
     /// </summary>
-    public bool IsTransactional { get; set; } = true;
+    public bool? IsTransactional { get; set; }
 
     /// <summary>
-    /// 是否忽略当前工作单元强制新开一个(新开的那层自己提交)
+    /// 命令超时(毫秒); 为 <c>null</c> 表示用全局默认值
     /// </summary>
-    public bool RequiresNew { get; set; }
+    public int? Timeout { get; set; }
+
+    /// <summary>
+    /// 事务隔离级别; 为 <c>null</c> 表示用全局默认值
+    /// </summary>
+    public IsolationLevel? IsolationLevel { get; set; }
 
     /// <summary>
     /// 显式关掉工作单元: 方法上标了它就不开
@@ -27,49 +32,66 @@ public sealed class UnitOfWorkAttribute : Attribute
     public bool IsDisabled { get; set; }
 
     /// <summary>
-    /// 取方法或它所在类型/接口上的 <see cref="UnitOfWorkAttribute"/>: 方法上的优先, 其次声明类型, 最后是同签名的接口方法
+    /// 构造器: 不表态是否开事务
     /// </summary>
-    /// <param name="method">被拦截的方法(通常是实现方法)</param>
-    /// <returns>特性; 没有时返回 null</returns>
-    public static UnitOfWorkAttribute? GetAttributeOrNull(MethodInfo method)
+    public UnitOfWorkAttribute()
     {
-        ArgumentNullException.ThrowIfNull(method);
-
-        return method.GetCustomAttribute<UnitOfWorkAttribute>(true)
-            ?? method.DeclaringType?.GetCustomAttribute<UnitOfWorkAttribute>(true)
-            ?? FindOnInterfaces(method);
     }
 
     /// <summary>
-    /// 在实现类型实现的接口上找同名同参数的方法或接口本身的特性
-    /// <para>拦截器拿到的是实现方法, 所以标在接口方法上的特性必须靠这一层兜底才能命中。</para>
+    /// 构造器
     /// </summary>
-    /// <param name="method">实现方法</param>
-    /// <returns>特性; 没有时返回 null</returns>
-    private static UnitOfWorkAttribute? FindOnInterfaces(MethodInfo method)
+    /// <param name="isTransactional">是否开启事务</param>
+    public UnitOfWorkAttribute(bool isTransactional)
     {
-        Type? declaringType = method.DeclaringType;
-        if (declaringType is null)
+        IsTransactional = isTransactional;
+    }
+
+    /// <summary>
+    /// 构造器
+    /// </summary>
+    /// <param name="isTransactional">是否开启事务</param>
+    /// <param name="isolationLevel">事务隔离级别</param>
+    public UnitOfWorkAttribute(bool isTransactional, IsolationLevel isolationLevel)
+    {
+        IsTransactional = isTransactional;
+        IsolationLevel = isolationLevel;
+    }
+
+    /// <summary>
+    /// 构造器
+    /// </summary>
+    /// <param name="isTransactional">是否开启事务</param>
+    /// <param name="isolationLevel">事务隔离级别</param>
+    /// <param name="timeout">命令超时(毫秒)</param>
+    public UnitOfWorkAttribute(bool isTransactional, IsolationLevel isolationLevel, int timeout)
+    {
+        IsTransactional = isTransactional;
+        IsolationLevel = isolationLevel;
+        Timeout = timeout;
+    }
+
+    /// <summary>
+    /// 把特性上写了的项覆盖到选项上: 没写的项保持原样
+    /// </summary>
+    /// <param name="options">待覆盖的选项</param>
+    public virtual void SetOptions(UnitOfWorkOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (IsTransactional.HasValue)
         {
-            return null;
+            options.IsTransactional = IsTransactional.Value;
         }
 
-        int parameterCount = method.GetParameters().Length;
-
-        foreach (Type contract in declaringType.GetInterfaces())
+        if (IsolationLevel.HasValue)
         {
-            foreach (MethodInfo contractMethod in contract.GetMethods())
-            {
-                if (contractMethod.Name != method.Name || contractMethod.GetParameters().Length != parameterCount)
-                {
-                    continue;
-                }
-
-                return contractMethod.GetCustomAttribute<UnitOfWorkAttribute>(true)
-                    ?? contract.GetCustomAttribute<UnitOfWorkAttribute>(true);
-            }
+            options.IsolationLevel = IsolationLevel;
         }
 
-        return null;
+        if (Timeout.HasValue)
+        {
+            options.Timeout = Timeout;
+        }
     }
 }

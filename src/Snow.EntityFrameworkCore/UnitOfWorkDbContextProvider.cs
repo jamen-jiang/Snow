@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Snow.DependencyInjection;
 using Snow.Uow;
 
@@ -10,6 +12,7 @@ namespace Snow.EntityFrameworkCore;
 /// <para>1) 每个活动的工作单元各持一个上下文, 互不串味(嵌套新开工作单元时会另建一个上下文与事务);</para>
 /// <para>2) 没有工作单元时退回容器登记的作用域内单例, 只读场景不额外建实例;</para>
 /// <para>3) 上下文以 <see cref="EfCoreDatabaseApi{TDbContext}"/> 登记到工作单元, 由工作单元统一保存与提交, 工作单元结束时释放本提供器自己创建的上下文。</para>
+/// <para>4) 工作单元要求事务时按 <see cref="UnitOfWorkOptions.IsolationLevel"/> 开事务, 数据库不支持事务就降级为无事务并记一条警告(与 ABP 一致)。</para>
 /// </summary>
 /// <typeparam name="TDbContext">上下文类型</typeparam>
 [ScopedService]
@@ -36,7 +39,7 @@ public class UnitOfWorkDbContextProvider<TDbContext> : IDbContextProvider<TDbCon
     {
         IUnitOfWork? unitOfWork = _unitOfWorkManager?.Current;
 
-        if (unitOfWork is null || !unitOfWork.IsActive)
+        if (unitOfWork is null)
         {
             _ambientDbContext ??= _serviceProvider.GetRequiredService<TDbContext>();
 
@@ -73,7 +76,27 @@ public class UnitOfWorkDbContextProvider<TDbContext> : IDbContextProvider<TDbCon
             snowDbContext.Initialize(serviceProvider);
         }
 
-        return (TDbContext)instance;
+        TDbContext dbContext = (TDbContext)instance;
+
+        ApplyCommandTimeout(dbContext.DbContext, unitOfWork.Options.Timeout);
+
+        return dbContext;
+    }
+
+    /// <summary>
+    /// 把工作单元上的超时落到命令超时上(对齐 ABP: 是 <c>DbCommand.CommandTimeout</c>, 不是事务超时)
+    /// <para>只在关系型数据库、且上下文自身还没设过超时时生效, 不覆盖调用方的显式配置。</para>
+    /// </summary>
+    /// <param name="context">上下文</param>
+    /// <param name="timeout">超时(毫秒)</param>
+    private static void ApplyCommandTimeout(DbContext context, int? timeout)
+    {
+        if (timeout is null || !context.Database.IsRelational() || context.Database.GetCommandTimeout().HasValue)
+        {
+            return;
+        }
+
+        context.Database.SetCommandTimeout(TimeSpan.FromMilliseconds(timeout.Value));
     }
 
     /// <summary>
@@ -91,8 +114,7 @@ public class UnitOfWorkDbContextProvider<TDbContext> : IDbContextProvider<TDbCon
 
         if (unitOfWork.Options.IsTransactional)
         {
-            // 事务在上下文挂接时开启: 之后的读也处在同一个事务里(与 ABP 的 EfCoreTransactionApi 一致)
-            unitOfWork.GetOrAddApi(() => new EfCoreTransactionApi<TDbContext>(context.Database.BeginTransaction(), context));
+            BeginTransaction(context, unitOfWork);
         }
 
         unitOfWork.OnCompleted(ReleaseAsync);
@@ -109,6 +131,33 @@ public class UnitOfWorkDbContextProvider<TDbContext> : IDbContextProvider<TDbCon
             }
 
             await context.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// 开启事务并登记: 有隔离级别就按它开; 数据库不支持事务时降级为无事务并记警告
+    /// <para>降级而不是抛出, 是因为 ABP 也这么做: 少数提供程序(如部分内存/嵌入式库)不支持事务,
+    /// 让整个请求直接失败比继续跑下去更糟。</para>
+    /// </summary>
+    /// <param name="context">上下文</param>
+    /// <param name="unitOfWork">工作单元</param>
+    private static void BeginTransaction(DbContext context, IUnitOfWork unitOfWork)
+    {
+        try
+        {
+            unitOfWork.GetOrAddApi(() => new EfCoreTransactionApi<TDbContext>(
+                unitOfWork.Options.IsolationLevel.HasValue
+                    ? context.Database.BeginTransaction(unitOfWork.Options.IsolationLevel.Value)
+                    : context.Database.BeginTransaction(),
+                context));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
+        {
+            ILogger logger = unitOfWork.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger(typeof(UnitOfWorkDbContextProvider<TDbContext>))
+                ?? NullLogger.Instance;
+
+            logger.LogWarning(exception,
+                "当前数据库不支持事务, 本次工作单元将以无事务方式继续, 出错时数据可能处于不一致状态。");
         }
     }
 }

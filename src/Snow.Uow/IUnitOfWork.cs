@@ -4,8 +4,8 @@ namespace Snow.Uow;
 
 /// <summary>
 /// 工作单元: 一次业务操作的边界
-/// <para>提供三件事: 数据库/事务 API 的登记与取用、提交后与回滚回调(用于释放上下文等收尾),
-/// 以及待派发的本地事件队列(提交时按顺序派发)。</para>
+/// <para>提供四件事: 数据库/事务 API 的登记与取用、提交后与回滚回调(用于释放上下文等收尾)、
+/// 待派发的本地事件队列(提交时按顺序派发), 以及工作单元级的共享项与预留标记。</para>
 /// </summary>
 public interface IUnitOfWork : IDisposable, IAsyncDisposable, IServiceProviderAccessor
 {
@@ -13,11 +13,6 @@ public interface IUnitOfWork : IDisposable, IAsyncDisposable, IServiceProviderAc
     /// 工作单元标识
     /// </summary>
     Guid Id { get; }
-
-    /// <summary>
-    /// 是否仍然处于活动状态(未提交也未回滚)
-    /// </summary>
-    bool IsActive { get; }
 
     /// <summary>
     /// 是否已成功提交
@@ -40,6 +35,22 @@ public interface IUnitOfWork : IDisposable, IAsyncDisposable, IServiceProviderAc
     bool IsDisposed { get; }
 
     /// <summary>
+    /// 是否为某个调用方预留(对齐 ABP): 预留的工作单元不出现在 <see cref="IUnitOfWorkManager.Current"/> 里,
+    /// 只有拿着同一个预留名的调用方才能通过 <see cref="IUnitOfWorkManager.TryBeginReserved"/> 认领它
+    /// </summary>
+    bool IsReserved { get; }
+
+    /// <summary>
+    /// 预留名; 没有预留时为 <c>null</c>
+    /// </summary>
+    string? ReservationName { get; }
+
+    /// <summary>
+    /// 工作单元级共享项: 同一次工作单元内的各处代码按名字共享状态
+    /// </summary>
+    Dictionary<string, object> Items { get; }
+
+    /// <summary>
     /// 释放完成时触发: 工作单元管理器据此恢复环境工作单元并销毁本工作单元的 DI 作用域
     /// </summary>
     event EventHandler? Disposed;
@@ -55,6 +66,12 @@ public interface IUnitOfWork : IDisposable, IAsyncDisposable, IServiceProviderAc
     /// </summary>
     /// <param name="options">选项</param>
     void Initialize(UnitOfWorkOptions options);
+
+    /// <summary>
+    /// 按名字预留本工作单元
+    /// </summary>
+    /// <param name="reservationName">预留名</param>
+    void Reserve(string reservationName);
 
     /// <summary>
     /// 按类型查找已登记的数据库/事务 API(同一个上下文类型只会登记一个)

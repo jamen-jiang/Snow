@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Snow.DependencyInjection;
+using Snow.Exceptions;
 
 namespace Snow.Uow;
 
@@ -26,28 +27,97 @@ public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
     }
 
     /// <inheritdoc />
-    public IUnitOfWork? Current => _accessor.Current;
+    public IUnitOfWork? Current
+    {
+        get
+        {
+            // 对齐 ABP 的 GetCurrentByChecking: 预留中/已提交/已释放的工作单元对外不可见,
+            // 否则预留的那个会被当成外层, 后续 Begin 会错误地挂到它下面。
+            IUnitOfWork? unitOfWork = _accessor.Current;
+
+            while (unitOfWork is not null && (unitOfWork.IsReserved || unitOfWork.IsCompleted || unitOfWork.IsDisposed))
+            {
+                unitOfWork = unitOfWork.Outer;
+            }
+
+            return unitOfWork;
+        }
+    }
 
     /// <inheritdoc />
-    public IUnitOfWork Begin(UnitOfWorkOptions? options = null)
+    public IUnitOfWork Begin(UnitOfWorkOptions options, bool requiresNew = false)
     {
-        UnitOfWorkOptions effectiveOptions = options ?? new UnitOfWorkOptions();
+        ArgumentNullException.ThrowIfNull(options);
 
-        if (!effectiveOptions.RequiresNew && _accessor.Current is { IsActive: true } current)
+        // 这里看的是环境里的原始值而不是过滤后的 Current: 预留在内的任何工作单元都算外层
+        if (!requiresNew && _accessor.Current is { } current)
         {
             // 已有外层工作单元: 返回子对象, 提交权留在最外层(对应 ABP 的 ChildUnitOfWork)
             return new SnowChildUnitOfWork(current);
         }
 
-        return CreateNewUnitOfWork(effectiveOptions);
+        IUnitOfWork unitOfWork = CreateNewUnitOfWork();
+        unitOfWork.Initialize(options);
+
+        return unitOfWork;
+    }
+
+    /// <inheritdoc />
+    public IUnitOfWork Reserve(string reservationName, bool requiresNew = false)
+    {
+        ArgumentNullException.ThrowIfNull(reservationName);
+
+        if (!requiresNew && _accessor.Current is { } current && current.IsReservedFor(reservationName))
+        {
+            // 同名预留已经存在: 再要一个也只是它的子对象, 不会真的开出第二层
+            return new SnowChildUnitOfWork(current);
+        }
+
+        IUnitOfWork unitOfWork = CreateNewUnitOfWork();
+        unitOfWork.Reserve(reservationName);
+
+        return unitOfWork;
+    }
+
+    /// <inheritdoc />
+    public void BeginReserved(string reservationName, UnitOfWorkOptions options)
+    {
+        if (!TryBeginReserved(reservationName, options))
+        {
+            throw new SnowException("找不到名为 " + reservationName + " 的预留工作单元。");
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryBeginReserved(string reservationName, UnitOfWorkOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(reservationName);
+        ArgumentNullException.ThrowIfNull(options);
+
+        // 从内往外找: 只有同名的、还活着的那一个才能被认领
+        IUnitOfWork? unitOfWork = _accessor.Current;
+
+        while (unitOfWork is not null &&
+               (!unitOfWork.IsReservedFor(reservationName) || unitOfWork.IsCompleted || unitOfWork.IsDisposed))
+        {
+            unitOfWork = unitOfWork.Outer;
+        }
+
+        if (unitOfWork is null)
+        {
+            return false;
+        }
+
+        unitOfWork.Initialize(options);
+
+        return true;
     }
 
     /// <summary>
     /// 新建一个工作单元: 独立 DI 作用域 + 环境登记 + 释放时销毁作用域
     /// </summary>
-    /// <param name="options">选项</param>
-    /// <returns>工作单元</returns>
-    private IUnitOfWork CreateNewUnitOfWork(UnitOfWorkOptions options)
+    /// <returns>尚未初始化的工作单元</returns>
+    private IUnitOfWork CreateNewUnitOfWork()
     {
         IServiceScope scope = _serviceScopeFactory.CreateScope();
 
@@ -56,7 +126,7 @@ public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
             IUnitOfWork? outer = _accessor.Current;
 
             IUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-            unitOfWork.Initialize(options);
+
             unitOfWork.SetOuter(outer);
 
             _accessor.SetUnitOfWork(unitOfWork);

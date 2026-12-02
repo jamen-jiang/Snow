@@ -10,11 +10,20 @@ namespace Snow.Uow;
 public sealed class SnowUowModule : SnowModule
 {
     /// <inheritdoc />
+    public override void PreConfigureServices(ServiceConfigurationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        // 对齐 ABP: 登记动作必须早于约定注册, 否则拦截器挂不上去
+        context.Services.OnRegistered(UnitOfWorkInterceptorRegistrar.RegisterIfNeeded);
+    }
+
+    /// <inheritdoc />
     public override void ConfigureServices(ServiceConfigurationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // 对齐 ABP: context.Services.OnRegistered(UnitOfWorkInterceptorRegistrar.RegisterIfNeeded)
-        context.Services.OnRegistered(UnitOfWorkInterceptorRegistrar.RegisterIfNeeded);
+        // 全局默认选项: 宿主可以继续 Configure<UnitOfWorkDefaultOptions> 覆盖
+        context.Services.Configure<UnitOfWorkDefaultOptions>(_ => { });
     }
 }

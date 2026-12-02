@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Snow.DependencyInjection;
 
 namespace Snow.Uow;
@@ -10,39 +11,54 @@ namespace Snow.Uow;
 [TransientService]
 public sealed class SnowUnitOfWork : IUnitOfWork
 {
+    /// <summary>
+    /// 拦截器认领预留工作单元时使用的固定预留名(对齐 ABP 的 <c>UnitOfWork.UnitOfWorkReservationName</c>)
+    /// <para>同一个名字把「控制器/应用服务动作开的工作单元」和「拦截器想开的那个」对起来, 避免一个动作里套出两层事务。</para>
+    /// </summary>
+    public const string UnitOfWorkReservationName = "_SnowActionUnitOfWork";
+
     private readonly List<Func<Task>> _completedCallbacks = [];
     private readonly List<Func<CancellationToken, Task>> _rollbackCallbacks = [];
     private readonly List<UnitOfWorkEventRecord> _localEvents = [];
 
     private readonly Dictionary<Type, object> _apis = [];
+    private readonly Dictionary<string, object> _items = [];
 
     private readonly IUnitOfWorkAccessor _accessor;
+    private readonly UnitOfWorkDefaultOptions _defaultOptions;
 
     private bool _isCompleting;
-    private bool _isDisposed;
+    private bool _isRolledback;
 
     /// <summary>
     /// 构造器
     /// </summary>
     /// <param name="serviceProvider">本工作单元的作用域服务提供者</param>
     /// <param name="accessor">环境工作单元访问器</param>
-    public SnowUnitOfWork(IServiceProvider serviceProvider, IUnitOfWorkAccessor accessor)
+    /// <param name="defaultOptions">全局默认选项</param>
+    public SnowUnitOfWork(IServiceProvider serviceProvider,
+        IUnitOfWorkAccessor accessor,
+        IOptions<UnitOfWorkDefaultOptions> defaultOptions)
     {
         ServiceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
         _accessor = accessor ?? throw new ArgumentNullException(nameof(accessor));
+        _defaultOptions = defaultOptions?.Value ?? throw new ArgumentNullException(nameof(defaultOptions));
     }
 
     /// <inheritdoc />
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <inheritdoc />
-    public bool IsActive { get; private set; } = true;
-
-    /// <inheritdoc />
     public bool IsCompleted { get; private set; }
 
     /// <inheritdoc />
-    public bool IsDisposed => _isDisposed;
+    public bool IsDisposed { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsReserved { get; private set; }
+
+    /// <inheritdoc />
+    public string? ReservationName { get; private set; }
 
     /// <inheritdoc />
     public UnitOfWorkOptions Options { get; private set; } = default!;
@@ -55,6 +71,9 @@ public sealed class SnowUnitOfWork : IUnitOfWork
 
     /// <inheritdoc />
     public IServiceProvider ServiceProvider { get; }
+
+    /// <inheritdoc />
+    public Dictionary<string, object> Items => _items;
 
     /// <inheritdoc />
     public IReadOnlyList<UnitOfWorkEventRecord> LocalEvents => _localEvents.AsReadOnly();
@@ -75,7 +94,20 @@ public sealed class SnowUnitOfWork : IUnitOfWork
             throw new InvalidOperationException("这个工作单元已经初始化过了。");
         }
 
-        Options = options;
+        // 先克隆再补全局默认值: 调用方传进来的选项对象可能被复用, 不能就地改
+        Options = _defaultOptions.Normalize(options.Clone());
+
+        // 认领即失去预留身份, 之后 Current 能看到它
+        IsReserved = false;
+    }
+
+    /// <inheritdoc />
+    public void Reserve(string reservationName)
+    {
+        ArgumentNullException.ThrowIfNull(reservationName);
+
+        ReservationName = reservationName;
+        IsReserved = true;
     }
 
     /// <inheritdoc />
@@ -140,7 +172,7 @@ public sealed class SnowUnitOfWork : IUnitOfWork
     public async Task CompleteAsync(CancellationToken cancellationToken = default)
     {
         // 派发中处理器可能又保存数据并再进来一次, 让外层循环统一收尾
-        if (!IsActive || IsCompleted || _isCompleting)
+        if (_isRolledback || IsCompleted || _isCompleting)
         {
             return;
         }
@@ -167,7 +199,7 @@ public sealed class SnowUnitOfWork : IUnitOfWork
         }
         catch
         {
-            IsActive = false;
+            _isRolledback = true;
             await RollbackAllAsync(cancellationToken);
             await RunRollbackCallbacksAsync(cancellationToken);
             ClearAmbient();
@@ -176,7 +208,6 @@ public sealed class SnowUnitOfWork : IUnitOfWork
         }
 
         // 事务提交成功才算结束: 之后的提交后回调里工作单元已不活动
-        IsActive = false;
         IsCompleted = true;
 
         foreach (Func<Task> callback in _completedCallbacks)
@@ -190,12 +221,12 @@ public sealed class SnowUnitOfWork : IUnitOfWork
     /// <inheritdoc />
     public async Task RollbackAsync(CancellationToken cancellationToken = default)
     {
-        if (!IsActive || IsCompleted)
+        if (_isRolledback || IsCompleted)
         {
             return;
         }
 
-        IsActive = false;
+        _isRolledback = true;
 
         await RollbackAllAsync(cancellationToken);
         await RunRollbackCallbacksAsync(cancellationToken);
@@ -211,15 +242,15 @@ public sealed class SnowUnitOfWork : IUnitOfWork
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_isDisposed)
+        if (IsDisposed)
         {
             return;
         }
 
-        _isDisposed = true;
+        IsDisposed = true;
 
         // 没显式提交就释放, 语义等于回滚, 避免未提交的数据被误当成成功
-        if (IsActive)
+        if (!_isRolledback && !IsCompleted)
         {
             await RollbackAsync();
         }

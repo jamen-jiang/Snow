@@ -26,24 +26,23 @@ public class UnitOfWorkTests
 
         IUnitOfWorkManager manager = provider.GetRequiredService<IUnitOfWorkManager>();
 
-        IUnitOfWork outer = manager.Begin();
-        IUnitOfWork inner = manager.Begin();
+        IUnitOfWork outer = manager.Begin(new UnitOfWorkOptions());
+        IUnitOfWork inner = manager.Begin(new UnitOfWorkOptions());
 
         Assert.NotSame(outer, inner);
         Assert.Equal(outer.Id, inner.Id);
 
         // 子对象提交是空操作
         await inner.CompleteAsync();
-        Assert.True(outer.IsActive);
         Assert.False(outer.IsCompleted);
 
         // 子对象释放也不影响外层
         await inner.DisposeAsync();
-        Assert.True(outer.IsActive);
+        Assert.False(outer.IsCompleted);
+        Assert.False(outer.IsDisposed);
 
         await outer.CompleteAsync();
         Assert.True(outer.IsCompleted);
-        Assert.False(outer.IsActive);
     }
 
     /// <summary>
@@ -101,7 +100,7 @@ public class UnitOfWorkTests
 
         IUnitOfWorkManager manager = provider.GetRequiredService<IUnitOfWorkManager>();
 
-        IUnitOfWork first = manager.Begin();
+        IUnitOfWork first = manager.Begin(new UnitOfWorkOptions());
         ScopeProbe firstProbe = first.ServiceProvider.GetRequiredService<ScopeProbe>();
         Assert.False(firstProbe.IsDisposed);
 
@@ -109,7 +108,7 @@ public class UnitOfWorkTests
         await first.DisposeAsync();
         Assert.True(firstProbe.IsDisposed);
 
-        IUnitOfWork second = manager.Begin();
+        IUnitOfWork second = manager.Begin(new UnitOfWorkOptions());
         ScopeProbe secondProbe = second.ServiceProvider.GetRequiredService<ScopeProbe>();
         Assert.NotSame(firstProbe, secondProbe);
         Assert.False(secondProbe.IsDisposed);

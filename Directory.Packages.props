@@ -58,6 +58,8 @@
          而 EF Core 11 已把该方法改名为 GetQueryFilterConfigurationSource, 跑在 EF 11 上会 MissingMethodException。
          示例宿主已改用 Elsa.Persistence.Dapper, 但其它宿主仍可能用 Elsa 的 EF 存储, 故统一锁 10.0.x。 -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <!-- 关系型扩展: 基座要用 IsRelational/GetCommandTimeout/BeginTransaction(IsolationLevel) 判断与设置超时、隔离级别 -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <!-- 测试用内存数据库: 验证 EF Core 异步查询提供者(不进任何 src 包) -->
       <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />

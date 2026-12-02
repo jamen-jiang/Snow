@@ -14,7 +14,9 @@ namespace Snow.Domain.Repositories.EntityFrameworkCore;
 /// </summary>
 /// <typeparam name="TDbContext">上下文类型</typeparam>
 /// <typeparam name="TEntity">实体类型</typeparam>
-public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
+public class EfCoreRepository<TDbContext, TEntity> :
+    IRepository<TEntity>,
+    IEfCoreRepository<TEntity>
     where TDbContext : ISnowDbContext
     where TEntity : class, IEntity
 {
@@ -42,11 +44,8 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
         return _dbContextProvider.GetDbContextAsync();
     }
 
-    /// <summary>
-    /// 取底层 EF Core 上下文
-    /// </summary>
-    /// <returns>上下文实例</returns>
-    protected virtual async Task<DbContext> GetDbContextCoreAsync()
+    /// <inheritdoc />
+    async Task<DbContext> IEfCoreRepository<TEntity>.GetDbContextAsync()
     {
         return (await GetDbContextAsync()).DbContext;
     }
@@ -57,7 +56,13 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     /// <returns>实体集合</returns>
     protected virtual async Task<DbSet<TEntity>> GetDbSetAsync()
     {
-        return (await GetDbContextCoreAsync()).Set<TEntity>();
+        return (await GetDbContextAsync()).DbContext.Set<TEntity>();
+    }
+
+    /// <inheritdoc />
+    async Task<DbSet<TEntity>> IEfCoreRepository<TEntity>.GetDbSetAsync()
+    {
+        return await GetDbSetAsync();
     }
 
     /// <inheritdoc />
@@ -156,7 +161,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
             return IsChangeTrackingEnabled.Value;
         }
 
-        IEntityChangeTrackingProvider? provider = (await GetDbContextCoreAsync()) is SnowDbContext snowDbContext
+        IEntityChangeTrackingProvider? provider = ((await GetDbContextAsync()).DbContext) is SnowDbContext snowDbContext
             ? snowDbContext.ServiceProvider?.GetService<IEntityChangeTrackingProvider>()
             : null;
 
@@ -168,7 +173,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         EntityEntry<TEntity> entry = await dbContext.Set<TEntity>().AddAsync(entity, cancellationToken);
 
         if (autoSave)
@@ -190,7 +195,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
             return;
         }
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         await dbContext.Set<TEntity>().AddRangeAsync(entityArray, cancellationToken);
 
         if (autoSave)
@@ -204,7 +209,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         EntityEntry<TEntity> entry = dbContext.Set<TEntity>().Update(entity);
 
         if (autoSave)
@@ -226,7 +231,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
             return;
         }
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         dbContext.Set<TEntity>().UpdateRange(entityArray);
 
         if (autoSave)
@@ -240,7 +245,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     {
         ArgumentNullException.ThrowIfNull(entity);
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         dbContext.Set<TEntity>().Remove(entity);
 
         if (autoSave)
@@ -268,7 +273,7 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
             return;
         }
 
-        DbContext dbContext = await GetDbContextCoreAsync();
+        DbContext dbContext = (await GetDbContextAsync()).DbContext;
         dbContext.Set<TEntity>().RemoveRange(entityArray);
 
         if (autoSave)
@@ -297,6 +302,6 @@ public class EfCoreRepository<TDbContext, TEntity> : IRepository<TEntity>
     /// <inheritdoc />
     public virtual async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await (await GetDbContextCoreAsync()).SaveChangesAsync(cancellationToken);
+        return await (await GetDbContextAsync()).DbContext.SaveChangesAsync(cancellationToken);
     }
 }

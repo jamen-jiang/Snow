@@ -28,8 +28,8 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse> : IPipelineBehavior<
             return await next(cancellationToken);
         }
 
-        var parent = _unitOfWorkManager.Current;
-        var ownsUnitOfWork = parent is null || !parent.IsActive;
+        // Current 已经跳过已提交/已回滚/已释放的工作单元, 拿不到就说明本命令自己负责提交
+        var ownsUnitOfWork = _unitOfWorkManager.Current is null;
 
         var unitOfWork = _unitOfWorkManager.Begin(new UnitOfWorkOptions { IsTransactional = true });
         try

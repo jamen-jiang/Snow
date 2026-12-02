@@ -91,6 +91,12 @@ public sealed class SnowEntityFrameworkCoreModule : SnowModule
 
             services.TryAddScoped(repositoryInterface, repositoryImplementation);
 
+            // EF 专有契约(对齐 ABP 的 IEfCoreRepository): 指向同一个实例,
+            // 免得调用方从 IRepository<T> 与 IEfCoreRepository<T> 各拿到一个仓储对象
+            services.TryAddScoped(
+                typeof(IEfCoreRepository<>).MakeGenericType(entityType),
+                serviceProvider => serviceProvider.GetRequiredService(repositoryInterface));
+
             // 只读契约单独登记一个实例并把 IsChangeTrackingEnabled 置为 false: 查询不跟踪,
             // 查出来的实体改了也不会被上下文隐式保存(对齐 ABP 的 AddDefaultRepository 只读两型)。
             // 不能与 IRepository<T> 共用实例: 跟踪开关挂在实例上, 同一个对象没法既跟踪又不跟踪。
