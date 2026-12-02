@@ -45,6 +45,8 @@ public static class SnowOpenApiApplicationBuilderExtensions
 
     /// <summary>
     /// 映射文档与调试界面端点(模块在服务登记阶段就把它登记进统一挂载清单)
+    /// <para>两个端点一律标匿名: 认证模块的全局回退策略要求「必须已登录」,
+    /// 而文档本来就要给未登录的人看, 不标记的话宿主打开文档地址一律 401。</para>
     /// </summary>
     /// <param name="endpoints">端点路由构建器</param>
     /// <param name="options">文档选项</param>
@@ -52,11 +54,11 @@ public static class SnowOpenApiApplicationBuilderExtensions
     {
         string prefix = options.RoutePrefix.Trim('/');
 
-        endpoints.MapOpenApi("/" + prefix + "/{documentName}.json");
+        endpoints.MapOpenApi("/" + prefix + "/{documentName}.json").AllowAnonymous();
         endpoints.MapScalarApiReference(prefix, scalar =>
         {
             scalar.WithTitle(options.Title);
             scalar.WithOpenApiRoutePattern("/" + prefix + "/{documentName}.json");
-        });
+        }).AllowAnonymous();
     }
 }
