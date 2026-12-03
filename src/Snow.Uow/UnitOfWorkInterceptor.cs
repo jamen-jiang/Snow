@@ -9,7 +9,7 @@ namespace Snow.Uow;
 /// 工作单元拦截器(对应 ABP 的 <c>UnitOfWorkInterceptor</c>): 被 <see cref="UnitOfWorkAttribute"/> 或
 /// <see cref="IUnitOfWorkEnabled"/> 命中的方法自动运行在一个工作单元里。
 /// <para>每次调用都新建一个 DI 作用域, 工作单元在该作用域内创建; 方法正常返回即提交, 抛异常即回滚。</para>
-/// <para>先尝试认领预留的工作单元(<see cref="SnowUnitOfWork.UnitOfWorkReservationName"/>): 认领到就只刷库不提交,
+/// <para>先尝试认领预留的工作单元(<see cref="UnitOfWork.UnitOfWorkReservationName"/>): 认领到就只刷库不提交,
 /// 避免「外层已经开了工作单元、里层又开一个」导致两层事务。</para>
 /// </summary>
 [TransientService]
@@ -58,7 +58,7 @@ public sealed class UnitOfWorkInterceptor : SnowScopeInterceptor
             IUnitOfWorkManager unitOfWorkManager = serviceScope.ServiceProvider.GetRequiredService<IUnitOfWorkManager>();
 
             // 认领到预留的就不新建: 那个工作单元归预留的所有者提交
-            IUnitOfWork? unitOfWork = unitOfWorkManager.TryBeginReserved(SnowUnitOfWork.UnitOfWorkReservationName, options)
+            IUnitOfWork? unitOfWork = unitOfWorkManager.TryBeginReserved(UnitOfWork.UnitOfWorkReservationName, options)
                 ? null
                 : unitOfWorkManager.Begin(options);
 

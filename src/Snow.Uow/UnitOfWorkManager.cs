@@ -10,7 +10,7 @@ namespace Snow.Uow;
 /// 工作单元及其作用域内的 Scoped 服务随作用域一起销毁。</para>
 /// </summary>
 [SingletonService]
-public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
+public sealed class UnitOfWorkManager : IUnitOfWorkManager
 {
     private readonly IUnitOfWorkAccessor _accessor;
     private readonly IServiceScopeFactory _serviceScopeFactory;
@@ -20,7 +20,7 @@ public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
     /// </summary>
     /// <param name="accessor">环境工作单元访问器</param>
     /// <param name="serviceScopeFactory">作用域工厂</param>
-    public SnowUnitOfWorkManager(IUnitOfWorkAccessor accessor, IServiceScopeFactory serviceScopeFactory)
+    public UnitOfWorkManager(IUnitOfWorkAccessor accessor, IServiceScopeFactory serviceScopeFactory)
     {
         _accessor = accessor ?? throw new ArgumentNullException(nameof(accessor));
         _serviceScopeFactory = serviceScopeFactory ?? throw new ArgumentNullException(nameof(serviceScopeFactory));
@@ -49,11 +49,12 @@ public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // 这里看的是环境里的原始值而不是过滤后的 Current: 预留在内的任何工作单元都算外层
-        if (!requiresNew && _accessor.Current is { } current)
+        // 用过滤后的 Current: 预留中的、已提交的、已释放的都不算外层,
+        // 否则新开的工作单元会挂到永远不提交的父上(子对象的 CompleteAsync 是空实现, 写入就没人刷库)
+        if (!requiresNew && Current is { } current)
         {
             // 已有外层工作单元: 返回子对象, 提交权留在最外层(对应 ABP 的 ChildUnitOfWork)
-            return new SnowChildUnitOfWork(current);
+            return new ChildUnitOfWork(current);
         }
 
         IUnitOfWork unitOfWork = CreateNewUnitOfWork();
@@ -70,7 +71,7 @@ public sealed class SnowUnitOfWorkManager : IUnitOfWorkManager
         if (!requiresNew && _accessor.Current is { } current && current.IsReservedFor(reservationName))
         {
             // 同名预留已经存在: 再要一个也只是它的子对象, 不会真的开出第二层
-            return new SnowChildUnitOfWork(current);
+            return new ChildUnitOfWork(current);
         }
 
         IUnitOfWork unitOfWork = CreateNewUnitOfWork();

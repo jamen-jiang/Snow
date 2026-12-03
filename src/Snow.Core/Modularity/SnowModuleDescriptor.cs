@@ -41,7 +41,7 @@ public class SnowModuleDescriptor
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(instance);
 
-        SnowModuleHelper.CheckModuleType(type);
+        ModuleGraph.CheckModuleType(type);
 
         if (!type.IsInstanceOfType(instance))
         {

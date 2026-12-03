@@ -9,7 +9,7 @@ namespace Snow.Uow;
 /// <para>由容器按瞬态创建: 每个工作单元活在自己的 DI 作用域里, 作用域内的 Scoped 服务(含 DbContext)随它一起创建、一起销毁。</para>
 /// </summary>
 [TransientService]
-public sealed class SnowUnitOfWork : IUnitOfWork
+public sealed class UnitOfWork : IUnitOfWork
 {
     /// <summary>
     /// 拦截器认领预留工作单元时使用的固定预留名(对齐 ABP 的 <c>UnitOfWork.UnitOfWorkReservationName</c>)
@@ -36,7 +36,7 @@ public sealed class SnowUnitOfWork : IUnitOfWork
     /// <param name="serviceProvider">本工作单元的作用域服务提供者</param>
     /// <param name="accessor">环境工作单元访问器</param>
     /// <param name="defaultOptions">全局默认选项</param>
-    public SnowUnitOfWork(IServiceProvider serviceProvider,
+    public UnitOfWork(IServiceProvider serviceProvider,
         IUnitOfWorkAccessor accessor,
         IOptions<UnitOfWorkDefaultOptions> defaultOptions)
     {

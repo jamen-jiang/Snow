@@ -61,38 +61,34 @@ public sealed class MyModule : SnowModule
 没有默认生命周期, 标注处一眼看出这个服务活多久。
 接口名与实现类名去掉 `I ` 前缀一致即自动暴露为该接口的实现。注解可继承, 标在抽象基类上子类也生效。
 
-## 模块生命周期: 六个可重写的阶段
+## 模块生命周期: 四个可重写的方法
 
-模块基类照着 ABP 的 `AbpModule` 给: 服务注册三趟, 应用初始化三段, 加一个关停。每个阶段都有同步与异步一对, 异步版默认调用同步版 —— 重写任意一个都生效。
-每个阶段另有一个接口(`IPreConfigureServices` / `IPostConfigureServices` / `IOnPreApplicationInitialization` / `IOnApplicationInitialization` / `IOnPostApplicationInitialization` / `IOnApplicationShutdown`), `SnowModule` 的类声明把它们全部列上, 框架按接口判断再调用 —— 与 `AbpModule` 的声明逐项对齐。
+模块基类照着 ABP 的 `AbpModule` 给, 但只留四个: 服务注册前段、服务注册中段、应用初始化、应用关停 —— 没有异步版本, 需要异步准备(迁移、预热)就在方法内等, 或者改用 `IHostedService`。
+阶段钩子只挂在 `SnowModule` 基类上, 没有拆成单方法接口: 框架直接调基类虚方法, 只实现 `ISnowModule` 的模块只参与中段。
 
-`ISnowModule` 与 ABP 的 `IAbpModule` 成员逐个对齐, **只有服务注册中段那两个方法**:
+`ISnowModule` 只有一个成员 —— 服务注册中段:
 
 ```csharp
 public interface ISnowModule
 {
-    Task ConfigureServicesAsync(ServiceConfigurationContext context);
     void ConfigureServices(ServiceConfigurationContext context);
 }
 ```
 
-所以「是不是模块」只看这个接口(`SnowModuleHelper.CheckModuleType` 判 `typeof(ISnowModule).IsAssignableFrom`), 启动模块的泛型约束是 `where TStartupModule : ISnowModule`, 不要求继承 `SnowModule`。前段与后段在 ABP 里本来就是独立接口, 这里同理: 想参与它们就实现对应接口, 不参与也不必被迫继承基类。
+所以「是不是模块」只看这个接口(`ModuleGraph.CheckModuleType` 判 `typeof(ISnowModule).IsAssignableFrom`), 启动模块的泛型约束是 `where TStartupModule : ISnowModule`, 不要求继承 `SnowModule`; 想拿到另外三个钩子再继承基类。
 
 | 阶段 | 方法 | 何时执行 | 能做什么 |
 | --- | --- | --- | --- |
-| 服务注册前段 | `PreConfigureServices` / `…Async` | `AddApplication` 内部, 全部模块各跑一趟 | 必须赶在别人注册之前的占位登记 |
-| 服务注册中段 | `ConfigureServices` / `…Async` | 约定扫描之后, 全部模块各跑一趟 | `context.Services` 登记服务; 此时容器还没建, 不要解析服务 |
-| 服务注册后段 | `PostConfigureServices` / `…Async` | 全部中段跑完之后, 全部模块各跑一趟 | 看到依赖模块登记了什么之后再替换默认实现、补装饰器 |
-| 预初始化 | `OnPreApplicationInitialization` / `…Async` | 容器已构建, 管道还没开始铺 | 最早的一次性接线(对象访问器填值、平台探针) |
-| 第一段 | `OnApplicationInitialization` / `…Async` | 容器已构建, 管道由宿主在这段里写 | 订阅事件、预热缓存; Web 宿主在这里用 `context.GetApplicationBuilder()` 手写整条管道(见「中间件管道」) |
-| 收尾段 | `OnPostApplicationInitialization` / `…Async` | 全部模块的第一段跑完之后 | 需要"所有模块都初始化完"再做的收尾动作(管道此刻已由宿主铺好, 不再靠这两个阶段区分位置) |
-| 关停 | `OnApplicationShutdown` / `…Async` | `IHostApplicationLifetime.ApplicationStopping`(Web)或 `serviceProvider.Shutdown()`(非 Web) | 冲刷缓冲、注销注册、停自建的后台循环; 容器还没释放 |
+| 服务注册前段 | `PreConfigureServices` | `AddApplication` 内部, 全部模块各跑一趟 | 必须赶在别人注册之前的占位登记 |
+| 服务注册中段 | `ConfigureServices` | 全部模块的前段跑完之后, 各跑一趟 | `context.Services` 登记服务; 此时容器还没建, 不要解析服务 |
+| 应用初始化 | `OnApplicationInitialization` | 容器已构建, 管道由宿主在这段里写 | 订阅事件、预热缓存; Web 宿主在这里用 `context.GetApplicationBuilder()` 手写整条管道(见「中间件管道」) |
+| 应用关停 | `OnApplicationShutdown` | `IHostApplicationLifetime.ApplicationStopping`(Web)或 `serviceProvider.Shutdown()`(非 Web) | 冲刷缓冲、注销注册、停自建的后台循环; 容器还没释放 |
 
-- 服务注册是**三趟**, 不是"一个模块跑完三段再下一个": 全部模块的前段跑完, 再全部跑中段, 最后全部跑后段(与 ABP 一致)。所以前段里能保证"别人还没登记", 后段里能保证"别人都登记完了"。
+- 服务注册是**两趟**, 不是"一个模块跑完两趟再下一个": 全部模块的前段跑完, 再全部跑中段, 之后统一写入约定登记(与 ABP 一致)。所以前段里能保证"别人还没登记"。
 - 依赖声明只有 `[DependsOn(typeof(XModule))]`, 拓扑排序后保证被依赖的模块先注册、先初始化; 同一趟内的先后也按这个顺序。
 - 模块实例本身以自身类型登记成单例, 所以模块里可以写构造注入。
-- `ServiceConfigurationContext` 只在服务注册的三趟里可用, 在初始化阶段访问会抛 `SnowInitializationException`。
-- 三个阶段由宿主显式触发(对齐 ABP): Web 宿主在 `builder.Build()` 之后调一次 `await app.InitializeApplicationAsync()`, 它填好四个 Web 对象访问器、把关停挂到 `ApplicationStopping`、再按"预初始化 → 第一段 → 收尾段"跑完, 启动模块就在其中的第一段里写管道; 非 Web 宿主(控制台 / Worker)调 `await serviceProvider.InitializeAsync()` 一次把三段跑完(也可以 `PreInitializeModulesAsync()` / `InitializeModulesAsync()` / `PostInitializeModulesAsync()` 分开跑), 退出前 `serviceProvider.Shutdown()`。框架不注册 `IStartupFilter`, `builder.Build()` 里不会偷偷初始化。
+- `ServiceConfigurationContext` 只在服务注册的两趟里可用, 在初始化阶段访问会抛 `SnowInitializationException`。
+- 初始化由宿主显式触发(对齐 ABP): Web 宿主在 `builder.Build()` 之后调一次 `await app.InitializeApplicationAsync()`, 它填好四个 Web 对象访问器、把关停挂到 `ApplicationStopping`、再跑各模块的应用初始化, 启动模块就在这一步里写管道; 非 Web 宿主(控制台 / Worker)调 `await serviceProvider.InitializeAsync()`, 退出前 `serviceProvider.Shutdown()`。框架不注册 `IStartupFilter`, `builder.Build()` 里不会偷偷初始化。
 - 中间件由宿主在启动模块的第一段里手写(`context.GetApplicationBuilder()` 拿构建器, 按行序 `app.UseXxx()`), 能力包只提供 `UseXxx()` 扩展方法; 不需要 `Order`、不登记、不实现接口 —— 位置就是代码行序(见下文「中间件管道」)。
 - 关停阶段的服务解析走独立作用域, 所以关停里可以正常注入 Scoped 服务; 重复调用幂等。
 - 需要「在 `AddApplication` 之前」生效的选项, 直接在 `builder.Services` 上调用, 不要塞进模块的 `ConfigureServices` —— 那时被依赖模块可能已经跑过, 动作就晚了。
@@ -100,7 +96,7 @@ public interface ISnowModule
 ## Web 宿主: 模块只做接线
 
 `Snow.AspNetCore` 只有一件事: **Web 接线**(职责对位 ABP 的 `AbpAspNetCoreModule`)。它只引用接线本身跑得起来的 6 个基础模块 —— 审计 / 安全 / 授权 / 工作单元 / 时间 / 链路标识。
-除此之外的能力都不在本包里: 应用层、认证、缓存、分布式锁、后台作业、事件总线、消息、邮件、FTP、HTTP 客户端、Excel、工作流、EntityFrameworkCore、数据过滤(`Snow.Data`)、AOP(`Snow.Castle`) 以及它们的第三方实现, 由宿主按需引用。ABP 也是这个做法: `Volo.Abp.AspNetCore` 只依赖 9 个基础模块, Caching / EventBus / BackgroundJobs 全部留给宿主声明。
+除此之外的能力都不在本包里: 应用层、认证、缓存、分布式锁、后台作业、事件总线、消息、邮件、FTP、HTTP 客户端、Excel、工作流、EntityFrameworkCore(含数据过滤)、AOP(`Snow.Castle`) 以及它们的第三方实现, 由宿主按需引用。ABP 也是这个做法: `Volo.Abp.AspNetCore` 只依赖 9 个基础模块, Caching / EventBus / BackgroundJobs 全部留给宿主声明。
 所以本包只有 6 个包引用, 没有一个是第三方依赖。
 
 **包引用不等于模块加载。** `SnowAspNetCoreModule` 只自动装配它依赖的 6 个基础模块。缓存、分布式锁、后台作业、事件总线、消息、邮件、FTP、HTTP 客户端这些要自己引用包并声明依赖:
@@ -137,7 +133,7 @@ public sealed class MyHttpApiHostModule : SnowModule { }
 
 1. `AddApplication` / `AddApplicationAsync` 在**装配模块之前**用 `TryAddSingleton<ISnowHostEnvironment>(new SnowHostEnvironment { EnvironmentName = options.Environment })` 放好可写单例 —— 宿主若先放了自己的实现就不覆盖。对应 ABP 在 `AbpApplicationBase` 构造器里 `services.AddSingleton<IAbpHostEnvironment>(new AbpHostEnvironment { EnvironmentName = options.Environment })`; `options` 就是 `SnowApplicationCreationOptions`。
 2. `SnowAspNetCoreModule.PreConfigureServices` 在环境名为空时取 `context.Services.GetHostingEnvironment().EnvironmentName` 填进去 —— Web 宿主下就是 `ASPNETCORE_ENVIRONMENT` 的值; 非 Web 宿主(或还没被 Web 主机登记)时 `GetHostingEnvironment()` 给出环境名为 `Development` 的空实现, 所以这一句与 ABP 的 `AbpAspNetCoreModule` 完全同形, 不会留下空环境名。
-3. 服务注册收尾(`PostConfigureServices` 全部跑完之后)兜底: 全程没人填就置成 `Production`。对应 ABP 的 `AbpApplicationBase.TryToSetEnvironment`。
+3. 服务注册(`ConfigureServices` 全部跑完之后)兜底: 全程没人填就置成 `Production`。对应 ABP 的 `AbpApplicationBase.TryToSetEnvironment`。
 
 ```csharp
 public sealed class MyModule : SnowModule
@@ -297,7 +293,7 @@ public sealed class MyHttpApiHostModule : SnowModule
         app.UseSnowRateLimiting();             // 5  限流, 路由之后才读得到端点元数据
         app.UseAuthorization();                // 6  授权
         app.UseSnowHangfireDashboard();        // 7  终端分支, 必须晚于授权
-        app.UseSnowWorkflows();                // 8  终端分支
+        app.UseWorkflows();                    // 8  终端分支(Elsa 自己的扩展)
         app.UseSnowEndpoints();                // 9  端点, 永远最后
     }
 }
@@ -348,7 +344,7 @@ public override void OnApplicationInitialization(ApplicationInitializationContex
 - 中间件实现本身是原生写法: `app.UseMiddleware<T>()` 或实现 `IMiddleware`; 写在管道里的哪一行只决定位置, 不改变实现方式。
 - 约定式中间件构造器注入的 Scoped 服务实际只建一次(启动期); 需要每请求作用域实例就继承 `SnowMiddlewareBase`(命名空间 `Snow.AspNetCore.Middleware`, 实现 `IMiddleware`, 容器按请求构造), 或用 `InvokeAsync` 参数注入。
 - 中间件实现本身是原生写法, 包只负责把它包成 `UseXxx()`。宿主若在两个地方手写同一个 `UseXxx()`, 就会真的挂两遍 —— ASP.NET Core 自己也这样: 微软的 `UseAuthentication()` 连调两次不报错, 只是往 `app.Properties` 记一个 `__AuthenticationMiddlewareSet`。
-- **测试兜底**: `Snow.AspNetCore.Tests` 里九条用例 —— 模块登记的端点动作被执行、服务注册三趟按序、三段初始化按序且收尾段幂等、收尾段先于第一段要炸、关停只跑一次, 外加四条静态资源合并。改管道逻辑前先跑 `dotnet test test/Snow.AspNetCore.Tests`。
+- **测试兜底**: `Snow.AspNetCore.Tests` 里九条用例 —— 模块登记的端点动作被执行、服务注册两趟按序、初始化幂等、炸、关停只跑一次, 外加四条静态资源合并。改管道逻辑前先跑 `dotnet test test/Snow.AspNetCore.Tests`。
 - 与 ABP 对照: 机制完全相同 —— ABP 的 `AbpAspNetCoreModule` 不挂任何中间件, 整条管道写在宿主启动模块里(模板十几行); 这里也一样, 宿主写、框架不代劳。区别只是 Snow 把 `UseSnowCorrelationId()` 与 `UseSnowEndpoints()` 这类常用动作包成了扩展方法, 宿主少写两行。
 - 与 Spring 对照: Spring 是 `Filter` 集合 + `@Order` 数字做全局排序, 库能自我装配, 代价是每个 filter 都要维护一个**全局**数字、还要知道别人的类名才能 `addFilterBefore`; 这里就是宿主自己的一串 `app.UseXxx()`, 顺序直接是行序, 没有数字。
 

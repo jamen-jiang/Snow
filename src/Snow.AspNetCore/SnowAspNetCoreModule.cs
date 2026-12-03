@@ -10,7 +10,7 @@ using Snow.DependencyInjection;
 using Snow.ExceptionHandling;
 using Snow.Modularity;
 using Snow.Security;
-using Snow.Tracing;
+using Snow.AspNetCore.Tracing;
 using Snow.Uow;
 using Snow.Validation;
 
@@ -32,13 +32,12 @@ namespace Snow.AspNetCore;
 /// 由宿主在自己的模块里按需 <c>DependsOn</c> —— 与 ABP 把 Caching / EventBus / BackgroundJobs 留给宿主声明同理。
 /// </para>
 /// <para>认证模块(<c>SnowAuthenticationModule</c>)故意不在此列: 它需要 JWT 参数, 属于应用层选型, 与 ABP 把 <c>Volo.Abp.AspNetCore.Authentication.JwtBearer</c> 单列同理。</para>
-/// <para><b>与 ABP 的依赖差异</b>: ABP 的 <c>AbpAspNetCoreModule</c> 未在 <c>[DependsOn]</c> 里直接声明 Timing/Tracing。Snow 此处也不声明 <c>SnowTimingModule</c> —— 本包代码不使用任何时间抽象, 需要时间的宿主自己声明; <c>SnowTracingModule</c> 则保留显式声明, 因为本包的 <c>SnowCorrelationIdMiddleware</c> 直接使用 <c>Snow.Tracing.ICorrelationIdProvider</c>, 显式声明才能让 <c>UseSnowCorrelationId()</c> 开箱可用。</para>
+/// <para><b>与 ABP 的依赖差异</b>: ABP 的 <c>AbpAspNetCoreModule</c> 未在 <c>[DependsOn]</c> 里直接声明 Timing/Tracing。Snow 此处也不声明 <c>SnowTimingModule</c> —— 本包代码不使用任何时间抽象, 需要时间的宿主自己声明; 链路标识的契约与中间件都在本包内, 由本模块的约定扫描直接注册, 不需要额外的追踪模块。</para>
 /// </summary>
 [DependsOn(
     typeof(SnowSecurityModule),
     typeof(SnowAuthorizationModule),
     typeof(SnowUowModule),
-    typeof(SnowTracingModule),
     typeof(SnowExceptionHandlingModule),
     typeof(SnowValidationModule)
 )]

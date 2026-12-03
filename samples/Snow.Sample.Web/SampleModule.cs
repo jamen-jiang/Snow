@@ -18,7 +18,6 @@ using Snow.Hangfire;
 using Snow.Caching;
 using Snow.Caching.StackExchangeRedis;
 using Snow.Validation;
-using Snow.Data;
 using Medallion.Threading;
 using Medallion.Threading.Redis;
 using Microsoft.EntityFrameworkCore;
@@ -47,10 +46,9 @@ using Snow.Sample.Web.Books;
 using Snow.Sample.Web.Workflows;
 using Snow.Security;
 using Snow.Timing;
-using Snow.Tracing;
+using Snow.AspNetCore.Tracing;
 using Snow.Uow;
 using Snow.Validation.FluentValidation;
-using Snow.Workflows;
 
 namespace Snow.Sample.Web;
 
@@ -69,7 +67,6 @@ namespace Snow.Sample.Web;
     typeof(SnowAuthorizationModule),
     typeof(SnowHangfireModule),
     typeof(SnowCachingStackExchangeRedisModule),
-    typeof(SnowDataModule),
     typeof(SnowEmailingModule),
     typeof(SnowEntityFrameworkCoreModule),
     typeof(SnowEntityFrameworkCoreMySqlModule),
@@ -87,10 +84,8 @@ namespace Snow.Sample.Web;
     typeof(SnowOpenApiModule),
     typeof(SnowSecurityModule),
     typeof(SnowTimingModule),
-    typeof(SnowTracingModule),
     typeof(SnowUowModule),
-    typeof(SnowValidationFluentValidationModule),
-    typeof(SnowWorkflowsModule)
+    typeof(SnowValidationFluentValidationModule)
 )]
 public sealed class SampleModule : SnowModule
 {
@@ -280,6 +275,30 @@ public sealed class SampleModule : SnowModule
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        // Elsa 引擎: 宿主自己 AddElsa 并挑特性 —— 框架不再包一层工作流模块, 用不用 Elsa 由宿主决定。
+        // PreConfigure<IModule>(...) 是 Elsa 的配置入口(在 PreConfigureServices 里登记), 特性的先后即覆盖顺序。
+        var elsaActions = context.Services.GetPreConfigureActions<IModule>();
+
+        context.Services.AddElsa(elsa =>
+        {
+            elsa.UseExpressions(_ => { });
+            elsa.UseJavaScript((global::Elsa.Expressions.JavaScript.Features.JavaScriptFeature _) => { });
+            elsa.UseMemoryCache(_ => { });
+
+            elsa.UseWorkflowManagement(management =>
+            {
+                management.UseCache(_ => { });
+            });
+
+            elsa.UseWorkflowRuntime(runtime =>
+            {
+                runtime.UseCache(_ => { });
+                runtime.UseDefaultRuntime(_ => { });
+            });
+
+            elsaActions.Configure(elsa);
+        });
+
         // 分布式锁: 与 ABP 一样, 框架包不带任何远程后端 —— 宿主自己引用 DistributedLock.Redis 并注册锁提供者。
         context.Services.TryAddSingleton<IDistributedLockProvider>(provider =>
             new RedisDistributedSynchronizationProvider(provider.GetRequiredService<IConnectionMultiplexer>().GetDatabase()));
@@ -353,8 +372,8 @@ public sealed class SampleModule : SnowModule
         // 7) 后台作业仪表盘(/hangfire): 授权之后、端点之前 —— 终端分支, 早于授权就对匿名请求可见
         app.UseSnowHangfireDashboard();
 
-        // 8) 工作流 HTTP 端点(/workflows): 同上, 终端分支, 落点必须在授权之后
-        app.UseSnowWorkflows();
+        // 8) 工作流 HTTP 端点(/workflows): 同上, 终端分支, 落点必须在授权之后(Elsa 自己的扩展)
+        app.UseWorkflows();
 
         // 8.1) 工作流管理 API(/elsa/api): Elsa 的 FastEndpoints 端点集, 同样要挂在授权之后。
         //      不挂这一行 /elsa/api 下全部 401 —— 端点根本没映射, 落到 fallback 授权策略上被质询。

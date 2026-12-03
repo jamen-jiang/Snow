@@ -16,7 +16,7 @@ namespace Microsoft.AspNetCore.Builder;
 /// 与 ABP 模板的 <c>await app.InitializeApplicationAsync(); await app.RunAsync();</c> 一致。</para>
 /// <para>这一次调用按顺序做四件事: ①把应用构建器与宿主放进对象访问器, 让模块的初始化方法拿得到管道;
 /// ②把模块关停挂到 <c>IHostApplicationLifetime.ApplicationStopping</c>; ③驱动全部模块的初始化
-/// (预初始化 → 第一段 → 收尾段), 启动模块就在第一段里手写整条管道; ④返回后管道已定型, 可以 <c>Run()</c>。</para>
+/// (跑各模块的 <c>OnApplicationInitialization</c>), 启动模块就在这一步里手写整条管道; ④返回后管道已定型, 可以 <c>Run()</c>。</para>
 /// </summary>
 public static class SnowApplicationBuilderExtensions
 {

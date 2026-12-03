@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using Snow.DependencyInjection;
 
-namespace Snow.Tracing;
+namespace Snow.AspNetCore.Tracing;
 
 /// <summary>
 /// 链路标识提供者默认实现: 状态存在 <see cref="AsyncLocal{T}"/> 里, 支持嵌套替换

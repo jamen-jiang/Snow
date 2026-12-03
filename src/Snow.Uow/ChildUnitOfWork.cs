@@ -5,7 +5,7 @@ namespace Snow.Uow;
 /// <para>它把所有操作转发给父工作单元, 自己绝不提交、也绝不回滚父: 提交权只属于最外层。</para>
 /// <para>业务代码写 <c>using (var uow = manager.Begin(new UnitOfWorkOptions()))</c> 时, 释放子对象不会影响外层, 避免嵌套调用把外层提前回滚。</para>
 /// </summary>
-internal sealed class SnowChildUnitOfWork : IUnitOfWork
+internal sealed class ChildUnitOfWork : IUnitOfWork
 {
     private readonly IUnitOfWork _parent;
     private bool _isDisposed;
@@ -14,7 +14,7 @@ internal sealed class SnowChildUnitOfWork : IUnitOfWork
     /// 构造器
     /// </summary>
     /// <param name="parent">父工作单元</param>
-    public SnowChildUnitOfWork(IUnitOfWork parent)
+    public ChildUnitOfWork(IUnitOfWork parent)
     {
         _parent = parent ?? throw new ArgumentNullException(nameof(parent));
     }

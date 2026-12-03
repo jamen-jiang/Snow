@@ -81,12 +81,11 @@ public static class ModularityServiceCollectionExtensions
         services.TryAddSingleton<ISnowHostEnvironment>(
             new SnowHostEnvironment { EnvironmentName = options.Environment });
 
-        IReadOnlyList<SnowModuleDescriptor> modules = ModuleLoader.LoadModules(services, startupModuleType);
+        ModuleGraph graph = ModuleGraph.Build(services, startupModuleType);
 
-        ModuleContainer container = new(modules);
-        SnowApplication application = new(services, container);
+        SnowApplication application = new(services, graph);
 
-        services.AddSingleton<IModuleContainer>(container);
+        services.AddSingleton<IModuleContainer>(graph);
         services.AddSingleton(application);
 
         await application.ConfigureServicesAsync();

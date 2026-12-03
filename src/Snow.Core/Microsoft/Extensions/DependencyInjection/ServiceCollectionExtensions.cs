@@ -229,40 +229,6 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// 把外部约定登记器送进来的类型并进候选列表
-    /// <para>登记器只是把类型记成候选(见 <see cref="IConventionalRegistrar"/>), 与程序集扫描出来的候选在同一处补充拦截器:
-    /// 用同一份登记动作清单跑 <see cref="GetInterceptorTypes"/> 判定, 因此外部登记的类型与标注解的类型得到完全一致的处理。</para>
-    /// </summary>
-    /// <param name="services">服务集合</param>
-    /// <param name="candidates">已有候选列表, 就地追加</param>
-    internal static void AppendRegistrarCandidates(IServiceCollection services, List<ConventionalRegistration> candidates)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(candidates);
-
-        ServiceRegistrationActionList registrationActionList = services.GetRegistrationActionList();
-        HashSet<Type> existingTypes = new(candidates.Select(candidate => candidate.ImplementationType));
-
-        foreach (ExternalConventionalRegistration registration in services.GetExternalConventionalRegistrations())
-        {
-            if (!existingTypes.Add(registration.ImplementationType))
-            {
-                continue;
-            }
-
-            Type[] interceptorTypes = GetInterceptorTypes(
-                registrationActionList, registration.ImplementationType, registration.ImplementationType);
-
-            candidates.Add(new ConventionalRegistration(
-                registration.ImplementationType,
-                registration.Lifetime,
-                registration.ServiceTypes,
-                registration.ReplaceServices,
-                interceptorTypes));
-        }
-    }
-
-    /// <summary>
     /// 按服务类型追加描述符
     /// <para>同一个实现类型暴露多个服务类型时(如 IA + IB, 或接口 + 自身), 只产出一个实例: 先定下"锚点"服务类型并把实现登记到它,
     /// 其余服务类型都转发到锚点, 解析哪一条都拿到同一个对象 —— 单例/作用域不会被拆成两个实例, 瞬态也不会在一条解析链里造两份。</para>

@@ -91,7 +91,7 @@
     <PackageVersion Include="FluentValidation" Version="12.1.1" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
 
-    <!-- 工作流: Elsa 3 引擎(核心/HTTP/JS 表达式/管理 API/EF Core 持久化 + SQLite 提供程序), 只被 Snow.Elsa 与示例宿主引用 -->
+    <!-- 工作流: Elsa 3 引擎(核心/HTTP/JS 表达式/管理 API/EF Core 持久化 + SQLite 提供程序), 只被示例宿主引用(框架包里不再有工作流模块) -->
     <PackageVersion Include="Elsa" Version="3.10.3" />
     <PackageVersion Include="Elsa.Http" Version="3.10.3" />
     <PackageVersion Include="Elsa.Expressions.JavaScript" Version="3.10.3" />

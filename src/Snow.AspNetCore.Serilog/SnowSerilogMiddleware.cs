@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 using Snow.DependencyInjection;
 using Snow.AspNetCore.Middleware;
 using Snow.Security.Users;
-using Snow.Tracing;
+using Snow.AspNetCore.Tracing;
 using Serilog.Context;
 using Serilog.Core;
 using Serilog.Events;

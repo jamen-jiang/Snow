@@ -4,7 +4,7 @@ namespace Snow.Uow;
 
 /// <summary>
 /// 工作单元选项(对应 ABP 的 <c>AbpUnitOfWorkOptions</c>): 决定本次工作单元是否开启事务、用哪个隔离级别、命令超时多少
-/// <para>这里只描述"这一次"的取值; 全局默认值在 <see cref="UnitOfWorkDefaultOptions"/> 里, 由 <see cref="SnowUnitOfWork.Initialize"/> 补齐。</para>
+/// <para>这里只描述"这一次"的取值; 全局默认值在 <see cref="UnitOfWorkDefaultOptions"/> 里, 由 <see cref="UnitOfWork.Initialize"/> 补齐。</para>
 /// </summary>
 public sealed class UnitOfWorkOptions
 {

@@ -14,7 +14,6 @@
     <Project Path="src/Snow.Castle/Snow.Castle.csproj" />
 
     <Project Path="src/Snow.Core/Snow.Core.csproj" />
-    <Project Path="src/Snow.Data/Snow.Data.csproj" />
     <Project Path="src/Snow.DistributedLocking/Snow.DistributedLocking.csproj" />
 
     <Project Path="src/Snow.Domain/Snow.Domain.csproj" />
@@ -27,7 +26,6 @@
     <Project Path="src/Snow.EventBus/Snow.EventBus.csproj" />
     <Project Path="src/Snow.ExceptionHandling/Snow.ExceptionHandling.csproj" />
     <Project Path="src/Snow.Ftping/Snow.Ftping.csproj" />
-    <Project Path="src/Snow.Guids/Snow.Guids.csproj" />
     <Project Path="src/Snow.Hangfire/Snow.Hangfire.csproj" />
     <Project Path="src/Snow.Http.Client/Snow.Http.Client.csproj" />
     <Project Path="src/Snow.Json/Snow.Json.csproj" />
@@ -39,12 +37,10 @@
     <Project Path="src/Snow.Security/Snow.Security.csproj" />
     <Project Path="src/Snow.Settings/Snow.Settings.csproj" />
     <Project Path="src/Snow.Timing/Snow.Timing.csproj" />
-    <Project Path="src/Snow.Tracing/Snow.Tracing.csproj" />
     <Project Path="src/Snow.Uow/Snow.Uow.csproj" />
     <Project Path="src/Snow.Validation/Snow.Validation.csproj" />
     <Project Path="src/Snow.Validation.FluentValidation/Snow.Validation.FluentValidation.csproj" />
     <Project Path="src/Snow.VirtualFileSystem/Snow.VirtualFileSystem.csproj" />
-    <Project Path="src/Snow.Workflows/Snow.Workflows.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/Snow.AspNetCore.Tests/Snow.AspNetCore.Tests.csproj" />

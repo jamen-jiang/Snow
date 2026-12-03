@@ -7,7 +7,7 @@ using Xunit;
 namespace Snow.AspNetCore.Tests;
 
 /// <summary>
-/// HTTP 管道: 管道由宿主手写, 端点由模块统一映射, 两段初始化按序执行
+/// HTTP 管道: 管道由宿主手写, 端点由模块统一映射, 初始化一趟跑完
 /// </summary>
 public class SnowAspNetCorePipelineTests
 {
@@ -65,10 +65,10 @@ public class SnowAspNetCorePipelineTests
     }
 
     /// <summary>
-    /// 服务注册阶段是三趟: 全部模块的前段 → 全部模块的中段 → 全部模块的后段
+    /// 服务注册阶段是两趟: 全部模块的前段 → 全部模块的中段
     /// </summary>
     [Fact]
-    public void ConfigureServices_RunsThreeStagesInOrder()
+    public void ConfigureServices_RunsTwoStagesInOrder()
     {
         List<string> executed = [];
 
@@ -81,7 +81,7 @@ public class SnowAspNetCorePipelineTests
             services.AddSingleton(new List<string>());
             services.AddApplication<PhaseTestModule>();
 
-            Assert.Equal(["pre-configure", "configure", "post-configure"], executed);
+            Assert.Equal(["pre-configure", "configure"], executed);
         }
         finally
         {
@@ -90,7 +90,7 @@ public class SnowAspNetCorePipelineTests
     }
 
     /// <summary>
-    /// 一次跑完整个初始化: 预初始化 → 第一段 → 收尾段
+    /// 一次跑完整个初始化: 各模块的 OnApplicationInitialization
     /// </summary>
     [Fact]
     public async Task Initialize_RunsAllPhasesInOrder()
@@ -100,7 +100,7 @@ public class SnowAspNetCorePipelineTests
 
         await provider.GetRequiredService<SnowApplication>().InitializeAsync(provider);
 
-        Assert.Equal(["pre", "on", "post"], executed);
+        Assert.Equal(["on"], executed);
     }
 
     /// <summary>
@@ -117,11 +117,11 @@ public class SnowAspNetCorePipelineTests
         await application.ShutdownAsync();
         await application.ShutdownAsync();
 
-        Assert.Equal(["pre", "on", "post", "shutdown"], executed);
+        Assert.Equal(["on", "shutdown"], executed);
     }
 
     /// <summary>
-    /// 公开入口重复调用幂等: 三个阶段都只执行一次
+    /// 公开入口重复调用幂等: 初始化只执行一次
     /// </summary>
     [Fact]
     public async Task Initialize_CalledTwice_RunsAllPhasesOnce()
@@ -133,7 +133,7 @@ public class SnowAspNetCorePipelineTests
         await application.InitializeAsync(provider);
         await application.InitializeAsync(provider);
 
-        Assert.Equal(["pre", "on", "post"], executed);
+        Assert.Equal(["on"], executed);
     }
 
     /// <summary>
@@ -170,7 +170,7 @@ public class SnowAspNetCorePipelineTests
     public sealed class PhaseTestModule : SnowModule
     {
         /// <summary>
-        /// 服务注册三趟共用的记录表; 那三趟还没构建容器, 拿不到注入的服务
+        /// 服务注册两趟共用的记录表; 那两趟还没构建容器, 拿不到注入的服务
         /// </summary>
         public static List<string>? ConfigureRecorder { get; set; }
 
@@ -187,18 +187,6 @@ public class SnowAspNetCorePipelineTests
         }
 
         /// <inheritdoc />
-        public override void PostConfigureServices(ServiceConfigurationContext context)
-        {
-            ConfigureRecorder?.Add("post-configure");
-        }
-
-        /// <inheritdoc />
-        public override void OnPreApplicationInitialization(ApplicationInitializationContext context)
-        {
-            context.ServiceProvider.GetRequiredService<List<string>>().Add("pre");
-        }
-
-        /// <inheritdoc />
         public override void OnApplicationShutdown(ApplicationShutdownContext context)
         {
             context.ServiceProvider.GetRequiredService<List<string>>().Add("shutdown");
@@ -208,12 +196,6 @@ public class SnowAspNetCorePipelineTests
         public override void OnApplicationInitialization(ApplicationInitializationContext context)
         {
             context.ServiceProvider.GetRequiredService<List<string>>().Add("on");
-        }
-
-        /// <inheritdoc />
-        public override void OnPostApplicationInitialization(ApplicationInitializationContext context)
-        {
-            context.ServiceProvider.GetRequiredService<List<string>>().Add("post");
         }
     }
 }

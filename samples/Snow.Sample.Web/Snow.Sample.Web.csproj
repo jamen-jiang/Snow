@@ -26,7 +26,6 @@
     <ProjectReference Include="..\..\src\Snow.Caching\Snow.Caching.csproj" />
     <ProjectReference Include="..\..\src\Snow.Caching.StackExchangeRedis\Snow.Caching.StackExchangeRedis.csproj" />
     <ProjectReference Include="..\..\src\Snow.Core\Snow.Core.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Data\Snow.Data.csproj" />
     <ProjectReference Include="..\..\src\Snow.DistributedLocking\Snow.DistributedLocking.csproj" />
     <PackageReference Include="DistributedLock.Redis" />
     <ProjectReference Include="..\..\src\Snow.Domain\Snow.Domain.csproj" />
@@ -48,15 +47,16 @@
     <ProjectReference Include="..\..\src\Snow.OpenApi\Snow.OpenApi.csproj" />
     <ProjectReference Include="..\..\src\Snow.Security\Snow.Security.csproj" />
     <ProjectReference Include="..\..\src\Snow.Timing\Snow.Timing.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Tracing\Snow.Tracing.csproj" />
     <ProjectReference Include="..\..\src\Snow.Uow\Snow.Uow.csproj" />
     <ProjectReference Include="..\..\src\Snow.Validation\Snow.Validation.csproj" />
     <ProjectReference Include="..\..\src\Snow.Validation.FluentValidation\Snow.Validation.FluentValidation.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Workflows\Snow.Workflows.csproj" />
   </ItemGroup>
 
-  <!-- Elsa 3 示例配置: 管理 API 与 Dapper(SQLite) 持久化由宿主自己引用 -->
+  <!-- Elsa 3 由宿主自己引用: 引擎 + 管理 API + Dapper(SQLite) 持久化 -->
   <ItemGroup>
+    <PackageReference Include="Elsa" />
+    <PackageReference Include="Elsa.Http" />
+    <PackageReference Include="Elsa.Expressions.JavaScript" />
     <PackageReference Include="Elsa.Workflows.Api" />
     <PackageReference Include="Elsa.Persistence.Dapper" />
     <PackageReference Include="FluentMigrator.Runner.SQLite" />

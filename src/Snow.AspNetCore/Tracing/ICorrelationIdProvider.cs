@@ -1,6 +1,6 @@
 using System;
 
-namespace Snow.Tracing;
+namespace Snow.AspNetCore.Tracing;
 
 /// <summary>
 /// 链路标识提供者: 一次调用链路上的唯一标识, 用于把跨服务日志串起来

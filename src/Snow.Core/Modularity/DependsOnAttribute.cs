@@ -1,6 +1,3 @@
-using System.Reflection;
-using SnowModule = Snow.Modularity.SnowModule;
-
 namespace Snow.Modularity;
 
 /// <summary>
@@ -8,7 +5,7 @@ namespace Snow.Modularity;
 /// 可多次标注,每次传入若干被依赖的模块类型。
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = true)]
-public class DependsOnAttribute : Attribute, IDependedTypesProvider
+public class DependsOnAttribute : Attribute
 {
     /// <summary>
     /// 被依赖的模块类型集合
@@ -22,11 +19,5 @@ public class DependsOnAttribute : Attribute, IDependedTypesProvider
     public DependsOnAttribute(params Type[]? dependedTypes)
     {
         DependedTypes = dependedTypes ?? Type.EmptyTypes;
-    }
-
-    /// <inheritdoc />
-    public virtual Type[] GetDependedTypes()
-    {
-        return DependedTypes;
     }
 }
