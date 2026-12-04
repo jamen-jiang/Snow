@@ -37,7 +37,7 @@ public class UnitOfWorkTests
         Assert.False(outer.IsCompleted);
 
         // 子对象释放也不影响外层
-        await inner.DisposeAsync();
+        inner.Dispose();
         Assert.False(outer.IsCompleted);
         Assert.False(outer.IsDisposed);
 
@@ -105,7 +105,7 @@ public class UnitOfWorkTests
         Assert.False(firstProbe.IsDisposed);
 
         await first.CompleteAsync();
-        await first.DisposeAsync();
+        first.Dispose();
         Assert.True(firstProbe.IsDisposed);
 
         IUnitOfWork second = manager.Begin(new UnitOfWorkOptions());
@@ -114,7 +114,7 @@ public class UnitOfWorkTests
         Assert.False(secondProbe.IsDisposed);
 
         await second.RollbackAsync();
-        await second.DisposeAsync();
+        second.Dispose();
         Assert.True(secondProbe.IsDisposed);
     }
 
@@ -130,12 +130,12 @@ public class UnitOfWorkTests
 
         IUnitOfWork unitOfWork = manager.Begin(new UnitOfWorkOptions { IsTransactional = true });
 
-        ProbeDatabaseApi databaseApi = unitOfWork.GetOrAddApi(() => new ProbeDatabaseApi());
-        ProbeDatabaseApi sameDatabaseApi = unitOfWork.GetOrAddApi<ProbeDatabaseApi>(() => throw new InvalidOperationException("不应该再建一次"));
+        ProbeDatabaseApi databaseApi = (ProbeDatabaseApi)unitOfWork.GetOrAddDatabaseApi("Probe.Database", () => new ProbeDatabaseApi());
+        ProbeDatabaseApi sameDatabaseApi = (ProbeDatabaseApi)unitOfWork.GetOrAddDatabaseApi("Probe.Database", () => throw new InvalidOperationException("不应该再建一次"));
         Assert.Same(databaseApi, sameDatabaseApi);
 
-        ProbeTransactionApi transactionApi = unitOfWork.GetOrAddApi(() => new ProbeTransactionApi());
-        ProbeTransactionApi sameTransactionApi = unitOfWork.GetOrAddApi<ProbeTransactionApi>(() => throw new InvalidOperationException("不应该再建一次"));
+        ProbeTransactionApi transactionApi = (ProbeTransactionApi)unitOfWork.GetOrAddTransactionApi("Probe.Transaction", () => new ProbeTransactionApi());
+        ProbeTransactionApi sameTransactionApi = (ProbeTransactionApi)unitOfWork.GetOrAddTransactionApi("Probe.Transaction", () => throw new InvalidOperationException("不应该再建一次"));
         Assert.Same(transactionApi, sameTransactionApi);
 
         await unitOfWork.SaveChangesAsync();
@@ -145,7 +145,7 @@ public class UnitOfWorkTests
         Assert.Equal(1, transactionApi.CommitCount);
         Assert.True(unitOfWork.IsCompleted);
 
-        await unitOfWork.DisposeAsync();
+        unitOfWork.Dispose();
         Assert.True(transactionApi.IsDisposed);
     }
 
@@ -307,7 +307,7 @@ public class UnitOfWorkTests
     /// <summary>
     /// 数据库 API 探针: 记录被保存/回滚的次数
     /// </summary>
-    private sealed class ProbeDatabaseApi : ISupportsSavingChanges, ISupportsRollback
+    private sealed class ProbeDatabaseApi : IDatabaseApi, ISupportsSavingChanges, ISupportsRollback
     {
         /// <summary>
         /// 保存次数

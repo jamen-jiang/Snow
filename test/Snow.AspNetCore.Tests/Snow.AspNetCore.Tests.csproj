@@ -26,7 +26,6 @@
     <ProjectReference Include="..\..\src\Snow.AspNetCore.Mvc\Snow.AspNetCore.Mvc.csproj" />
     <ProjectReference Include="..\..\src\Snow.Domain\Snow.Domain.csproj" />
     <ProjectReference Include="..\..\src\Snow.Messaging\Snow.Messaging.csproj" />
-    <ProjectReference Include="..\..\src\Snow.Guids\Snow.Guids.csproj" />
     <ProjectReference Include="..\..\src\Snow.Uow\Snow.Uow.csproj" />
     <ProjectReference Include="..\..\src\Snow.DistributedLocking\Snow.DistributedLocking.csproj" />
     <ProjectReference Include="..\..\src\Snow.Settings\Snow.Settings.csproj" />

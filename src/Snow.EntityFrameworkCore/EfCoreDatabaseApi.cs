@@ -6,7 +6,7 @@ namespace Snow.EntityFrameworkCore;
 /// EF Core 数据库 API(对应 ABP 的 <c>EfCoreDatabaseApi&lt;TDbContext&gt;</c>): 把上下文交给工作单元统一保存
 /// </summary>
 /// <typeparam name="TDbContext">上下文类型</typeparam>
-public class EfCoreDatabaseApi<TDbContext> : ISupportsSavingChanges
+public class EfCoreDatabaseApi<TDbContext> : IDatabaseApi, ISupportsSavingChanges
     where TDbContext : class, ISnowDbContext
 {
     /// <summary>

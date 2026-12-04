@@ -53,7 +53,7 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse> : IPipelineBehavior<
         {
             if (ownsUnitOfWork)
             {
-                await unitOfWork.DisposeAsync();
+                unitOfWork.Dispose();
             }
         }
     }

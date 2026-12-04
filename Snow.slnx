@@ -27,7 +27,6 @@
     <Project Path="src/Snow.EventBus/Snow.EventBus.csproj" />
     <Project Path="src/Snow.ExceptionHandling/Snow.ExceptionHandling.csproj" />
     <Project Path="src/Snow.Ftping/Snow.Ftping.csproj" />
-    <Project Path="src/Snow.Guids/Snow.Guids.csproj" />
     <Project Path="src/Snow.Hangfire/Snow.Hangfire.csproj" />
     <Project Path="src/Snow.Http.Client/Snow.Http.Client.csproj" />
     <Project Path="src/Snow.Json/Snow.Json.csproj" />

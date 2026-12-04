@@ -1,32 +1,28 @@
+using System.Collections.Immutable;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Snow.DependencyInjection;
+using Snow.Exceptions;
 
 namespace Snow.Uow;
 
 /// <summary>
-/// 默认工作单元实现(对应 ABP 的 <c>UnitOfWork</c>): 数据库/事务 API 登记表 + 提交后/回滚回调 + 待派发事件队列
-/// <para>由容器按瞬态创建: 每个工作单元活在自己的 DI 作用域里, 作用域内的 Scoped 服务(含 DbContext)随它一起创建、一起销毁。</para>
+/// 默认工作单元实现(对应 ABP 的 <c>UnitOfWork</c>): 数据库/事务 API 登记表 + 提交后回调 + 待派发事件队列。
+/// <para>由容器按瞬态创建: 每个工作单元活在自己的 DI 作用域里, 作用域内的 Scoped 服务随它一起创建、一起销毁。</para>
 /// </summary>
 [TransientService]
-public sealed class UnitOfWork : IUnitOfWork
+public class UnitOfWork : IUnitOfWork, IDatabaseApiContainer, IServiceProviderAccessor, ITransactionApiContainer, IDisposable
 {
     /// <summary>
-    /// 拦截器认领预留工作单元时使用的固定预留名(对齐 ABP 的 <c>UnitOfWork.UnitOfWorkReservationName</c>)
-    /// <para>同一个名字把「控制器/应用服务动作开的工作单元」和「拦截器想开的那个」对起来, 避免一个动作里套出两层事务。</para>
+    /// 拦截器认领预留工作单元时使用的固定预留名(对应 ABP 的 <c>UnitOfWork.UnitOfWorkReservationName</c>)。
     /// </summary>
     public const string UnitOfWorkReservationName = "_SnowActionUnitOfWork";
 
-    private readonly List<Func<Task>> _completedCallbacks = [];
-    private readonly List<Func<CancellationToken, Task>> _rollbackCallbacks = [];
-    private readonly List<UnitOfWorkEventRecord> _localEvents = [];
-
-    private readonly Dictionary<Type, object> _apis = [];
-    private readonly Dictionary<string, object> _items = [];
-
-    private readonly IUnitOfWorkAccessor _accessor;
+    private readonly Dictionary<string, IDatabaseApi> _databaseApis = new();
+    private readonly Dictionary<string, ITransactionApi> _transactionApis = new();
     private readonly UnitOfWorkDefaultOptions _defaultOptions;
 
+    private Exception? _exception;
     private bool _isCompleting;
     private bool _isRolledback;
 
@@ -34,213 +30,359 @@ public sealed class UnitOfWork : IUnitOfWork
     /// 构造器
     /// </summary>
     /// <param name="serviceProvider">本工作单元的作用域服务提供者</param>
-    /// <param name="accessor">环境工作单元访问器</param>
-    /// <param name="defaultOptions">全局默认选项</param>
+    /// <param name="unitOfWorkEventPublisher">事件派发器</param>
+    /// <param name="options">全局默认选项</param>
     public UnitOfWork(IServiceProvider serviceProvider,
-        IUnitOfWorkAccessor accessor,
-        IOptions<UnitOfWorkDefaultOptions> defaultOptions)
+        IUnitOfWorkEventPublisher unitOfWorkEventPublisher,
+        IOptions<UnitOfWorkDefaultOptions> options)
     {
-        ServiceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
-        _accessor = accessor ?? throw new ArgumentNullException(nameof(accessor));
-        _defaultOptions = defaultOptions?.Value ?? throw new ArgumentNullException(nameof(defaultOptions));
+        ServiceProvider = serviceProvider;
+        UnitOfWorkEventPublisher = unitOfWorkEventPublisher;
+        _defaultOptions = options.Value;
     }
 
     /// <inheritdoc />
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <inheritdoc />
-    public bool IsCompleted { get; private set; }
-
-    /// <inheritdoc />
-    public bool IsDisposed { get; private set; }
-
-    /// <inheritdoc />
-    public bool IsReserved { get; private set; }
-
-    /// <inheritdoc />
-    public string? ReservationName { get; private set; }
-
-    /// <inheritdoc />
-    public UnitOfWorkOptions Options { get; private set; } = default!;
+    public IUnitOfWorkOptions Options { get; private set; } = default!;
 
     /// <inheritdoc />
     public IUnitOfWork? Outer { get; private set; }
 
     /// <inheritdoc />
-    public event EventHandler? Disposed;
+    public bool IsReserved { get; set; }
+
+    /// <inheritdoc />
+    public bool IsDisposed { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsCompleted { get; private set; }
+
+    /// <inheritdoc />
+    public string? ReservationName { get; set; }
+
+    /// <summary>
+    /// 提交后回调
+    /// </summary>
+    protected List<Func<Task>> CompletedHandlers { get; } = new();
+
+    /// <summary>
+    /// 待处理的分布式事件与替换条件
+    /// </summary>
+    protected List<KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?>> DistributedEventWithPredicates { get; } = new();
+
+    /// <summary>
+    /// 待派发的分布式事件
+    /// </summary>
+    protected List<UnitOfWorkEventRecord> DistributedEvents { get; } = new();
+
+    /// <summary>
+    /// 待处理的本地事件与替换条件
+    /// </summary>
+    protected List<KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?>> LocalEventWithPredicates { get; } = new();
+
+    /// <summary>
+    /// 待派发的本地事件
+    /// </summary>
+    protected List<UnitOfWorkEventRecord> LocalEvents { get; } = new();
 
     /// <inheritdoc />
     public IServiceProvider ServiceProvider { get; }
 
-    /// <inheritdoc />
-    public Dictionary<string, object> Items => _items;
+    /// <summary>
+    /// 事件派发器
+    /// </summary>
+    protected IUnitOfWorkEventPublisher UnitOfWorkEventPublisher { get; }
 
     /// <inheritdoc />
-    public IReadOnlyList<UnitOfWorkEventRecord> LocalEvents => _localEvents.AsReadOnly();
+    public Dictionary<string, object> Items { get; } = new();
 
     /// <inheritdoc />
-    public void SetOuter(IUnitOfWork? outer)
+    public event EventHandler<UnitOfWorkFailedEventArgs>? Failed;
+
+    /// <inheritdoc />
+    public event EventHandler<UnitOfWorkEventArgs>? Disposed;
+
+    /// <inheritdoc />
+    public virtual void Initialize(UnitOfWorkOptions options)
     {
-        Outer = outer;
-    }
+        Check.NotNull(options, nameof(options));
 
-    /// <inheritdoc />
-    public void Initialize(UnitOfWorkOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-
-        if (Options is not null)
+        if (Options != null)
         {
-            throw new InvalidOperationException("这个工作单元已经初始化过了。");
+            throw new SnowException("This unit of work has already been initialized.");
         }
 
-        // 先克隆再补全局默认值: 调用方传进来的选项对象可能被复用, 不能就地改
         Options = _defaultOptions.Normalize(options.Clone());
-
-        // 认领即失去预留身份, 之后 Current 能看到它
         IsReserved = false;
     }
 
     /// <inheritdoc />
-    public void Reserve(string reservationName)
+    public virtual void Reserve(string reservationName)
     {
-        ArgumentNullException.ThrowIfNull(reservationName);
+        Check.NotNullOrWhiteSpace(reservationName, nameof(reservationName), int.MaxValue, 0);
 
         ReservationName = reservationName;
         IsReserved = true;
     }
 
     /// <inheritdoc />
-    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    public virtual void SetOuter(IUnitOfWork? outer)
     {
-        foreach (object api in _apis.Values)
-        {
-            if (api is ISupportsSavingChanges supportsSavingChanges)
-            {
-                await supportsSavingChanges.SaveChangesAsync(cancellationToken);
-            }
-        }
+        Outer = outer;
     }
 
     /// <inheritdoc />
-    public T? FindApi<T>() where T : class
+    public virtual async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return _apis.GetOrDefault(typeof(T)) as T;
-    }
-
-    /// <inheritdoc />
-    public T GetOrAddApi<T>(Func<T> factory) where T : class
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-
-        object api = _apis.GetOrAdd(typeof(T), _ => factory());
-
-        return (T)api;
-    }
-
-    /// <inheritdoc />
-    public void OnCompleted(Func<Task> callback)
-    {
-        ArgumentNullException.ThrowIfNull(callback);
-
-        _completedCallbacks.Add(callback);
-    }
-
-    /// <inheritdoc />
-    public void OnRollback(Func<CancellationToken, Task> callback)
-    {
-        ArgumentNullException.ThrowIfNull(callback);
-
-        _rollbackCallbacks.Add(callback);
-    }
-
-    /// <inheritdoc />
-    public void AddOrReplaceLocalEvent(UnitOfWorkEventRecord eventRecord,
-        Predicate<UnitOfWorkEventRecord>? replacePredicate = null)
-    {
-        ArgumentNullException.ThrowIfNull(eventRecord);
-
-        if (replacePredicate is not null)
-        {
-            _localEvents.RemoveAll(replacePredicate);
-        }
-
-        _localEvents.Add(eventRecord);
-    }
-
-    /// <inheritdoc />
-    public async Task CompleteAsync(CancellationToken cancellationToken = default)
-    {
-        // 派发中处理器可能又保存数据并再进来一次, 让外层循环统一收尾
-        if (_isRolledback || IsCompleted || _isCompleting)
+        if (_isRolledback)
         {
             return;
         }
 
-        _isCompleting = true;
+        foreach (IDatabaseApi activeDatabaseApi in GetAllActiveDatabaseApis())
+        {
+            if (activeDatabaseApi is ISupportsSavingChanges supportsSavingChanges)
+            {
+                await supportsSavingChanges.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 取所有活动数据库 API
+    /// </summary>
+    /// <returns>数据库 API 快照</returns>
+    public virtual IReadOnlyList<IDatabaseApi> GetAllActiveDatabaseApis()
+    {
+        return _databaseApis.Values.ToImmutableList();
+    }
+
+    /// <summary>
+    /// 取所有活动事务 API
+    /// </summary>
+    /// <returns>事务 API 快照</returns>
+    public virtual IReadOnlyList<ITransactionApi> GetAllActiveTransactionApis()
+    {
+        return _transactionApis.Values.ToImmutableList();
+    }
+
+    /// <inheritdoc />
+    public virtual async Task CompleteAsync(CancellationToken cancellationToken = default)
+    {
+        if (_isRolledback)
+        {
+            return;
+        }
+
+        PreventMultipleComplete();
 
         try
         {
-            await SaveChangesAsync(cancellationToken);
+            _isCompleting = true;
 
-            // 派发事件后再刷一次库(处理器可能改了数据, 也可能又攒了事件), 直到队列空。
-            // 事务提交放在派发之后: 派发失败就整体回滚, 不会出现事件发了而数据没落。
-            while (_localEvents.Count > 0)
+            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            LocalEvents.AddRange(GetEventsRecords(LocalEventWithPredicates));
+            LocalEventWithPredicates.Clear();
+            DistributedEvents.AddRange(GetEventsRecords(DistributedEventWithPredicates));
+            DistributedEventWithPredicates.Clear();
+
+            while (LocalEvents.Any() || DistributedEvents.Any())
             {
-                UnitOfWorkEventRecord[] localEvents = [.. _localEvents.OrderBy(record => record.EventOrder)];
-                _localEvents.Clear();
+                if (LocalEvents.Any())
+                {
+                    UnitOfWorkEventRecord[] localEvents = LocalEvents.OrderBy(record => record.EventOrder).ToArray();
+                    LocalEvents.Clear();
 
-                await PublishLocalEventsAsync(localEvents, cancellationToken);
+                    await UnitOfWorkEventPublisher.PublishLocalEventsAsync(localEvents).ConfigureAwait(false);
+                }
 
-                await SaveChangesAsync(cancellationToken);
+                if (DistributedEvents.Any())
+                {
+                    UnitOfWorkEventRecord[] distributedEvents = DistributedEvents.OrderBy(record => record.EventOrder).ToArray();
+                    DistributedEvents.Clear();
+
+                    await UnitOfWorkEventPublisher.PublishDistributedEventsAsync(distributedEvents).ConfigureAwait(false);
+                }
+
+                await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+                LocalEvents.AddRange(GetEventsRecords(LocalEventWithPredicates));
+                LocalEventWithPredicates.Clear();
+                DistributedEvents.AddRange(GetEventsRecords(DistributedEventWithPredicates));
+                DistributedEventWithPredicates.Clear();
             }
 
-            await CommitTransactionsAsync(cancellationToken);
-        }
-        catch
-        {
-            _isRolledback = true;
-            await RollbackAllAsync(cancellationToken);
-            await RunRollbackCallbacksAsync(cancellationToken);
-            ClearAmbient();
+            await CommitTransactionsAsync(cancellationToken).ConfigureAwait(false);
 
+            IsCompleted = true;
+            await OnCompletedAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _exception = exception;
             throw;
         }
+    }
 
-        // 事务提交成功才算结束: 之后的提交后回调里工作单元已不活动
-        IsCompleted = true;
-
-        foreach (Func<Task> callback in _completedCallbacks)
+    /// <inheritdoc />
+    public virtual async Task RollbackAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_isRolledback)
         {
-            await callback();
+            _isRolledback = true;
+
+            await RollbackAllAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual IDatabaseApi? FindDatabaseApi(string key)
+    {
+        return _databaseApis.GetOrDefault(key);
+    }
+
+    /// <inheritdoc />
+    public virtual void AddDatabaseApi(string key, IDatabaseApi api)
+    {
+        Check.NotNullOrWhiteSpace(key, nameof(key), int.MaxValue, 0);
+        Check.NotNull(api, nameof(api));
+
+        if (_databaseApis.ContainsKey(key))
+        {
+            throw new SnowException("This unit of work already contains a database API for the given key.");
         }
 
-        ClearAmbient();
+        _databaseApis.Add(key, api);
     }
 
     /// <inheritdoc />
-    public async Task RollbackAsync(CancellationToken cancellationToken = default)
+    public virtual IDatabaseApi GetOrAddDatabaseApi(string key, Func<IDatabaseApi> factory)
     {
-        if (_isRolledback || IsCompleted)
+        Check.NotNullOrWhiteSpace(key, nameof(key), int.MaxValue, 0);
+        Check.NotNull(factory, nameof(factory));
+
+        return _databaseApis.GetOrAdd(key, factory);
+    }
+
+    /// <inheritdoc />
+    public virtual ITransactionApi? FindTransactionApi(string key)
+    {
+        Check.NotNullOrWhiteSpace(key, nameof(key), int.MaxValue, 0);
+
+        return _transactionApis.GetOrDefault(key);
+    }
+
+    /// <inheritdoc />
+    public virtual void AddTransactionApi(string key, ITransactionApi api)
+    {
+        Check.NotNullOrWhiteSpace(key, nameof(key), int.MaxValue, 0);
+        Check.NotNull(api, nameof(api));
+
+        if (_transactionApis.ContainsKey(key))
         {
-            return;
+            throw new SnowException("This unit of work already contains a transaction API for the given key.");
         }
 
-        _isRolledback = true;
-
-        await RollbackAllAsync(cancellationToken);
-        await RunRollbackCallbacksAsync(cancellationToken);
-        ClearAmbient();
+        _transactionApis.Add(key, api);
     }
 
     /// <inheritdoc />
-    public void Dispose()
+    public virtual ITransactionApi GetOrAddTransactionApi(string key, Func<ITransactionApi> factory)
     {
-        DisposeAsync().AsTask().GetAwaiter().GetResult();
+        Check.NotNullOrWhiteSpace(key, nameof(key), int.MaxValue, 0);
+        Check.NotNull(factory, nameof(factory));
+
+        return _transactionApis.GetOrAdd(key, factory);
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public virtual void OnCompleted(Func<Task> handler)
+    {
+        CompletedHandlers.Add(handler);
+    }
+
+    /// <inheritdoc />
+    public virtual void AddOrReplaceLocalEvent(UnitOfWorkEventRecord eventRecord,
+        Predicate<UnitOfWorkEventRecord>? replacementSelector = null)
+    {
+        LocalEventWithPredicates.Add(new KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?>(eventRecord, replacementSelector));
+    }
+
+    /// <inheritdoc />
+    public virtual void AddOrReplaceDistributedEvent(UnitOfWorkEventRecord eventRecord,
+        Predicate<UnitOfWorkEventRecord>? replacementSelector = null)
+    {
+        DistributedEventWithPredicates.Add(new KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?>(eventRecord, replacementSelector));
+    }
+
+    /// <summary>
+    /// 按替换条件把待处理事件整理成有序列表
+    /// </summary>
+    /// <param name="eventWithPredicates">事件与替换条件</param>
+    /// <returns>整理后的事件</returns>
+    protected virtual List<UnitOfWorkEventRecord> GetEventsRecords(
+        List<KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?>> eventWithPredicates)
+    {
+        List<UnitOfWorkEventRecord> events = new();
+
+        foreach (KeyValuePair<UnitOfWorkEventRecord, Predicate<UnitOfWorkEventRecord>?> item in eventWithPredicates)
+        {
+            UnitOfWorkEventRecord eventRecord = item.Key;
+            Predicate<UnitOfWorkEventRecord>? replacementSelector = item.Value;
+
+            if (replacementSelector == null)
+            {
+                events.Add(eventRecord);
+                continue;
+            }
+
+            int index = events.FindIndex(replacementSelector);
+            if (index < 0)
+            {
+                events.Add(eventRecord);
+                continue;
+            }
+
+            eventRecord.SetOrder(events[index].EventOrder);
+            events[index] = eventRecord;
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// 执行提交后回调
+    /// </summary>
+    /// <returns>异步任务</returns>
+    protected virtual async Task OnCompletedAsync()
+    {
+        foreach (Func<Task> completedHandler in CompletedHandlers)
+        {
+            await completedHandler().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 触发失败事件
+    /// </summary>
+    protected virtual void OnFailed()
+    {
+        Failed?.InvokeSafely(this, new UnitOfWorkFailedEventArgs(this, _exception, _isRolledback));
+    }
+
+    /// <summary>
+    /// 触发释放事件
+    /// </summary>
+    protected virtual void OnDisposed()
+    {
+        Disposed?.InvokeSafely(this, new UnitOfWorkEventArgs(this));
+    }
+
+    /// <inheritdoc />
+    public virtual void Dispose()
     {
         if (IsDisposed)
         {
@@ -248,91 +390,23 @@ public sealed class UnitOfWork : IUnitOfWork
         }
 
         IsDisposed = true;
-
-        // 没显式提交就释放, 语义等于回滚, 避免未提交的数据被误当成成功
-        if (!_isRolledback && !IsCompleted)
-        {
-            await RollbackAsync();
-        }
-
         DisposeTransactions();
 
-        // 通知管理器: 恢复环境工作单元并销毁本工作单元的 DI 作用域
-        Disposed?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>
-    /// 把事件交给工作单元事件派发器
-    /// </summary>
-    /// <param name="localEvents">已排序的事件</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>异步任务</returns>
-    private async Task PublishLocalEventsAsync(UnitOfWorkEventRecord[] localEvents,
-        CancellationToken cancellationToken)
-    {
-        IUnitOfWorkEventPublisher? publisher = ServiceProvider.GetService<IUnitOfWorkEventPublisher>();
-        if (publisher is null)
+        if (!IsCompleted || _exception != null)
         {
-            return;
+            OnFailed();
         }
 
-        await publisher.PublishLocalEventsAsync(localEvents, cancellationToken);
+        OnDisposed();
     }
 
-    /// <summary>
-    /// 提交所有事务 API
-    /// </summary>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>异步任务</returns>
-    private async Task CommitTransactionsAsync(CancellationToken cancellationToken)
-    {
-        foreach (object api in _apis.Values)
-        {
-            if (api is ITransactionApi transactionApi)
-            {
-                await transactionApi.CommitAsync(cancellationToken);
-            }
-        }
-    }
-
-    /// <summary>
-    /// 回滚所有支持回滚的数据库/事务 API(单个失败不打断其余)
-    /// </summary>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>异步任务</returns>
-    private async Task RollbackAllAsync(CancellationToken cancellationToken)
-    {
-        foreach (object api in _apis.Values)
-        {
-            if (api is ISupportsRollback supportsRollback)
-            {
-                try
-                {
-                    await supportsRollback.RollbackAsync(cancellationToken);
-                }
-                catch
-                {
-                    // 回滚是尽力而为: 一个 API 失败不能挡住其它 API 回滚
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// 销毁所有事务 API
-    /// </summary>
     private void DisposeTransactions()
     {
-        foreach (object api in _apis.Values)
+        foreach (ITransactionApi activeTransactionApi in GetAllActiveTransactionApis())
         {
-            if (api is not ITransactionApi transactionApi)
-            {
-                continue;
-            }
-
             try
             {
-                transactionApi.Dispose();
+                activeTransactionApi.Dispose();
             }
             catch
             {
@@ -341,27 +415,68 @@ public sealed class UnitOfWork : IUnitOfWork
         }
     }
 
-    /// <summary>
-    /// 逆序执行回滚回调
-    /// </summary>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>异步任务</returns>
-    private async Task RunRollbackCallbacksAsync(CancellationToken cancellationToken)
+    private void PreventMultipleComplete()
     {
-        for (int index = _rollbackCallbacks.Count - 1; index >= 0; index--)
+        if (IsCompleted || _isCompleting)
         {
-            await _rollbackCallbacks[index](cancellationToken);
+            throw new SnowException("Completion has already been requested for this unit of work.");
         }
     }
 
     /// <summary>
-    /// 清除环境工作单元: 有外层就还给外层, 否则清空
+    /// 回滚所有支持回滚的数据库/事务 API(单个失败不打断其余)
     /// </summary>
-    private void ClearAmbient()
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>异步任务</returns>
+    protected virtual async Task RollbackAllAsync(CancellationToken cancellationToken)
     {
-        if (ReferenceEquals(_accessor.Current, this))
+        foreach (IDatabaseApi activeDatabaseApi in GetAllActiveDatabaseApis())
         {
-            _accessor.SetUnitOfWork(Outer);
+            if (activeDatabaseApi is ISupportsRollback supportsRollback)
+            {
+                try
+                {
+                    await supportsRollback.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // 回滚是尽力而为
+                }
+            }
         }
+
+        foreach (ITransactionApi activeTransactionApi in GetAllActiveTransactionApis())
+        {
+            if (activeTransactionApi is ISupportsRollback supportsRollback)
+            {
+                try
+                {
+                    await supportsRollback.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // 回滚是尽力而为
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 提交所有事务 API
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>异步任务</returns>
+    protected virtual async Task CommitTransactionsAsync(CancellationToken cancellationToken)
+    {
+        foreach (ITransactionApi activeTransactionApi in GetAllActiveTransactionApis())
+        {
+            await activeTransactionApi.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        return $"[UnitOfWork {Id}]";
     }
 }

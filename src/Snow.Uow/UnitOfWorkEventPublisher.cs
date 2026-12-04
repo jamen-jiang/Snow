@@ -5,10 +5,10 @@ using Snow.EventBus;
 namespace Snow.Uow;
 
 /// <summary>
-/// 默认事件派发器: 逐个交给 <see cref="IEventBus"/>, 没有登记事件总线时静默跳过
+/// 默认事件派发器(对应 ABP 的 <c>UnitOfWorkEventPublisher</c>): 逐个交给 <see cref="IEventBus"/>, 没有登记事件总线时静默跳过。
 /// </summary>
 [TransientService]
-public sealed class UnitOfWorkEventPublisher : IUnitOfWorkEventPublisher
+public class UnitOfWorkEventPublisher : IUnitOfWorkEventPublisher
 {
     private readonly IServiceProvider _serviceProvider;
 
@@ -18,14 +18,24 @@ public sealed class UnitOfWorkEventPublisher : IUnitOfWorkEventPublisher
     /// <param name="serviceProvider">服务提供者</param>
     public UnitOfWorkEventPublisher(IServiceProvider serviceProvider)
     {
-        _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+        _serviceProvider = serviceProvider;
     }
 
     /// <inheritdoc />
-    public async Task PublishLocalEventsAsync(IEnumerable<UnitOfWorkEventRecord> localEvents,
-        CancellationToken cancellationToken = default)
+    public Task PublishLocalEventsAsync(IEnumerable<UnitOfWorkEventRecord> localEvents)
     {
-        ArgumentNullException.ThrowIfNull(localEvents);
+        return PublishEventsAsync(localEvents);
+    }
+
+    /// <inheritdoc />
+    public Task PublishDistributedEventsAsync(IEnumerable<UnitOfWorkEventRecord> distributedEvents)
+    {
+        return PublishEventsAsync(distributedEvents);
+    }
+
+    private async Task PublishEventsAsync(IEnumerable<UnitOfWorkEventRecord> events)
+    {
+        ArgumentNullException.ThrowIfNull(events);
 
         IEventBus? eventBus = _serviceProvider.GetService<IEventBus>();
         if (eventBus is null)
@@ -33,9 +43,9 @@ public sealed class UnitOfWorkEventPublisher : IUnitOfWorkEventPublisher
             return;
         }
 
-        foreach (UnitOfWorkEventRecord localEvent in localEvents)
+        foreach (UnitOfWorkEventRecord eventRecord in events)
         {
-            await eventBus.PublishAsync(localEvent.EventType, localEvent.EventData, cancellationToken);
+            await eventBus.PublishAsync(eventRecord.EventType, eventRecord.EventData);
         }
     }
 }

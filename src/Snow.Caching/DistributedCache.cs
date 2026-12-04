@@ -1387,7 +1387,7 @@ public class DistributedCache<TCacheItem, TCacheKey> : IDistributedCache<TCacheI
     {
         IUnitOfWork uow = UnitOfWorkManager.Current ?? throw new SnowException("There is no active UOW.");
 
-        DistributedCacheUnitOfWorkCache store = uow.GetOrAddApi(() => new DistributedCacheUnitOfWorkCache());
+        DistributedCacheUnitOfWorkCache store = uow.GetOrAddItem("_SnowDistributedCache", _ => new DistributedCacheUnitOfWorkCache());
         string cacheKey = GetUnitOfWorkCacheKey();
 
         if (store.Caches.TryGetValue(cacheKey, out object? cache))

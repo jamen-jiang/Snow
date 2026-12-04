@@ -360,7 +360,7 @@ public abstract class SnowDbContext : DbContext, ISnowDbContext
         IUnitOfWorkEventPublisher? publisher = _eventPublisher;
         if (publisher is not null)
         {
-            await publisher.PublishLocalEventsAsync(domainEvents, cancellationToken);
+            await publisher.PublishLocalEventsAsync(domainEvents);
 
             return;
         }

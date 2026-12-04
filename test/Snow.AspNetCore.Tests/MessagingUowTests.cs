@@ -143,8 +143,8 @@ public class MessagingUowTests
             IUnitOfWork unitOfWork = _unitOfWorkManager.Current
                 ?? throw new InvalidOperationException("命令没有运行在工作单元里。");
 
-            unitOfWork.GetOrAddApi(() => new ProbeDatabaseApi());
-            unitOfWork.GetOrAddApi(() => new ProbeTransactionApi());
+            unitOfWork.GetOrAddDatabaseApi("Probe.Database", () => new ProbeDatabaseApi());
+            unitOfWork.GetOrAddTransactionApi("Probe.Transaction", () => new ProbeTransactionApi());
 
             if (command.ShouldThrow)
             {
@@ -188,7 +188,7 @@ public class MessagingUowTests
     /// <summary>
     /// 探针数据库 API: 记录保存次数
     /// </summary>
-    public sealed class ProbeDatabaseApi : ISupportsSavingChanges
+    public sealed class ProbeDatabaseApi : IDatabaseApi, ISupportsSavingChanges
     {
         /// <summary>
         /// 最近一次创建的实例
