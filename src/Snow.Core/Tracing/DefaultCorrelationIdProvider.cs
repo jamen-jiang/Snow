@@ -2,14 +2,14 @@ using System;
 using System.Threading;
 using Snow.DependencyInjection;
 
-namespace Snow.AspNetCore.Tracing;
+namespace Snow.Tracing;
 
 /// <summary>
 /// 链路标识提供者默认实现: 状态存在 <see cref="AsyncLocal{T}"/> 里, 支持嵌套替换
 /// <para>同一次异步调用链共享, 跨请求隔离; 释放 <see cref="IDisposable"/> 时自动还原。</para>
 /// </summary>
 [SingletonService]
-public class CorrelationIdProvider : ICorrelationIdProvider
+public class DefaultCorrelationIdProvider : ICorrelationIdProvider
 {
     private readonly AsyncLocal<string?> _correlationId = new();
 

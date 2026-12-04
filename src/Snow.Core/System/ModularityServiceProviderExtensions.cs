@@ -9,7 +9,7 @@ namespace System;
 public static class ModularityServiceProviderExtensions
 {
     /// <summary>
-    /// 驱动全部模块的应用初始化阶段
+    /// 驱动全部模块的应用初始化阶段(预初始化 → 第一段 → 收尾段)
     /// </summary>
     /// <param name="serviceProvider">已构建完成的服务提供者</param>
     /// <returns>表示初始化过程的任务</returns>

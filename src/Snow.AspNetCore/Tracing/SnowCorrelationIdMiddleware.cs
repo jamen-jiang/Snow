@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Snow.AspNetCore.Middleware;
 using Snow.DependencyInjection;
+using Snow.Tracing;
 
 namespace Snow.AspNetCore.Tracing;
 

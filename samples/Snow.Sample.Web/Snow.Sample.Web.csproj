@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\src\Snow.Caching\Snow.Caching.csproj" />
     <ProjectReference Include="..\..\src\Snow.Caching.StackExchangeRedis\Snow.Caching.StackExchangeRedis.csproj" />
     <ProjectReference Include="..\..\src\Snow.Core\Snow.Core.csproj" />
+    <ProjectReference Include="..\..\src\Snow.Data\Snow.Data.csproj" />
     <ProjectReference Include="..\..\src\Snow.DistributedLocking\Snow.DistributedLocking.csproj" />
     <PackageReference Include="DistributedLock.Redis" />
     <ProjectReference Include="..\..\src\Snow.Domain\Snow.Domain.csproj" />

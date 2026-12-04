@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Snow.Data;
 using Snow.DependencyInjection;
 using Snow.Domain;
 using Snow.Domain.Repositories;
@@ -16,7 +17,7 @@ namespace Snow.EntityFrameworkCore;
 /// EF Core 模块: 登记默认选项、DbContext 提供器, 并按模块程序集扫描把上下文与仓储注册进容器
 /// </summary>
 [DependsOn(typeof(SnowUowModule))]
-
+[DependsOn(typeof(SnowDataModule))]
 [DependsOn(typeof(SnowDomainModule))]
 public sealed class SnowEntityFrameworkCoreModule : SnowModule
 {

@@ -1,4 +1,4 @@
-namespace Snow.AspNetCore.Tracing;
+namespace Snow.Tracing;
 
 /// <summary>
 /// 链路标识选项(对应 ABP 的 <c>AbpCorrelationIdOptions</c>)

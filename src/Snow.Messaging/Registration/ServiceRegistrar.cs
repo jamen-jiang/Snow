@@ -119,12 +119,22 @@ public static class ServiceRegistrar
             }
         }
 
+        // 具体处理器先交给约定登记器: 处理器由约定管道登记, 模块挂的拦截器(如工作单元)才问得到它
+        var conventionalConcretions = new HashSet<Type>();
+
+        foreach (var type in concretions)
+        {
+            if (services.TryAddConventionalType(type))
+            {
+                conventionalConcretions.Add(type);
+            }
+        }
+
         foreach (var @interface in interfaces)
         {
-            // 处理器在这里按接口直接登记; 模块手写的登记同样会被约定管道第二趟接管,
-            // 挂上的拦截器(如工作单元)照样生效。
             var exactMatches = concretions
                 .Where(x => x.CanBeCastTo(@interface))
+                .Where(x => !conventionalConcretions.Contains(x))
                 .ToList();
             if (addIfAlreadyExists)
             {

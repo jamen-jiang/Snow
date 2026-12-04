@@ -18,6 +18,7 @@ using Snow.Hangfire;
 using Snow.Caching;
 using Snow.Caching.StackExchangeRedis;
 using Snow.Validation;
+using Snow.Data;
 using Medallion.Threading;
 using Medallion.Threading.Redis;
 using Microsoft.EntityFrameworkCore;
@@ -46,7 +47,7 @@ using Snow.Sample.Web.Books;
 using Snow.Sample.Web.Workflows;
 using Snow.Security;
 using Snow.Timing;
-using Snow.AspNetCore.Tracing;
+using Snow.Tracing;
 using Snow.Uow;
 using Snow.Validation.FluentValidation;
 
@@ -67,6 +68,7 @@ namespace Snow.Sample.Web;
     typeof(SnowAuthorizationModule),
     typeof(SnowHangfireModule),
     typeof(SnowCachingStackExchangeRedisModule),
+    typeof(SnowDataModule),
     typeof(SnowEmailingModule),
     typeof(SnowEntityFrameworkCoreModule),
     typeof(SnowEntityFrameworkCoreMySqlModule),

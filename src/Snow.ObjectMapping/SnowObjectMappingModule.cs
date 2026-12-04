@@ -83,7 +83,7 @@ public sealed class SnowObjectMappingModule : SnowModule
     }
 
     /// <summary>
-    /// 应用初始化: 启动即把配置建出来
+    /// 应用初始化第一段: 启动即把配置建出来
     /// <para>配置是容器里的单例, 惰性创建 —— 镜像到 <see cref="TypeAdapterConfig.GlobalSettings"/> 这件事也一并被推迟。
     /// 第一个投影查询一旦先于任何一次配置解析跑起来, Mapster 就把「没有规则」的那版编译结果缓存住了, 之后镜像也救不回来。</para>
     /// <para>所以这里主动解析一次, 把建配置 + 校验 + 镜像都提前到第一个请求之前。</para>
